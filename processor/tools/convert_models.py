@@ -77,7 +77,10 @@ def make_swinir_exportable(net) -> None:
     """SwinIR u izvornom obliku pravi masku pažnje petljom, za jednu fiksnu veličinu ulaza.
 
     Ovde se ista maska računa tenzorskim operacijama, pa ONNX prima svaki ulaz čije su
-    stranice deljive sa 8 (dopunu slike radi procesor).
+    stranice deljive sa 8 (dopunu slike radi procesor). Podela na prozore je bez dimenzije
+    za broj slika (uvek je jedna), jer CoreML podržava najviše pet dimenzija. Upiti, ključevi i
+    vrednosti se dele sa `chunk`: indeksiranje daje Gather, koji CoreML ne podržava, pa bi se
+    mreža iscepkala na desetine delova.
     """
     import torch
     from spandrel.architectures.SwinIR.__arch import SwinIR as arch
@@ -85,6 +88,33 @@ def make_swinir_exportable(net) -> None:
     def region(size, window, shift):
         index = torch.arange(size)
         return (index >= size - window).long() + (index >= size - shift).long()
+
+    def window_partition(x, window):
+        _, height, width, channels = x.shape
+        x = x.view(height // window, window, width // window, window, channels)
+        return x.permute(0, 2, 1, 3, 4).contiguous().view(-1, window, window, channels)
+
+    def window_reverse(windows, window, height, width):
+        x = windows.view(height // window, width // window, window, window, -1)
+        return x.permute(0, 2, 1, 3, 4).contiguous().view(1, height, width, -1)
+
+    def attention(self, x, mask=None):
+        windows, count, channels = x.shape
+        heads = self.num_heads
+        q, k, v = (
+            part.reshape(windows, count, heads, channels // heads).permute(0, 2, 1, 3)
+            for part in self.qkv(x).chunk(3, dim=-1)
+        )
+        weights = (q * self.scale) @ k.transpose(-2, -1)
+        bias = self.relative_position_bias_table[self.relative_position_index.view(-1)]
+        weights = weights + bias.view(count, count, heads).permute(2, 0, 1).unsqueeze(0)
+        if mask is not None:
+            weights = weights + mask[:, None]
+        x = (self.softmax(weights) @ v).transpose(1, 2).reshape(windows, count, channels)
+        return self.proj(x)
+
+    arch.window_partition, arch.window_reverse = window_partition, window_reverse
+    arch.WindowAttention.forward = attention
 
     def calculate_mask(self, x_size):
         rows = region(x_size[0], self.window_size, self.shift_size)

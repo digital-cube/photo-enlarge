@@ -14,5 +14,5 @@ Gotovi ONNX fajlovi koji kruže internetom nisu korišćeni, jer im se ne zna ta
 Licence se odnose na repozitorijume u kojima su težine objavljene.
 
 - **Uklanjanje šuma.** `general` ima dva skupa težina: jedan jako uklanja šum, drugi ga čuva. Parametar `denoise` meša težine pre učitavanja, kao u izvornom projektu. Ostali modeli nemaju takvo podešavanje.
-- **SwinIR.** Izvorni kod pravi masku pažnje za jednu veličinu ulaza. Konverzija je računa iz stvarne veličine, pa pločica može biti bilo koji umnožak broja 8.
+- **SwinIR.** Izvorni kod pravi masku pažnje za jednu veličinu ulaza. Konverzija je računa iz stvarne veličine, pa pločica može biti bilo koji umnožak broja 8. Podela na prozore i pažnja su napisane tako da ceo model radi i na CoreML-u ([docs/mac.md](../docs/mac.md)); rezultat je isti.
 - **PyTorch** se koristi samo za konverziju, u privremenom okruženju koje pravi `uv`.

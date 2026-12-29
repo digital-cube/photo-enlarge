@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help env install db-up db-down run test lint check format mac-check models bench
+.PHONY: help env install db-up db-down run test lint check format mac-check mac-sync mac-setup mac-bench mac-fetch models bench
 
 NODE := scripts/with-node.sh
 PY := cd processor && uv run --frozen
@@ -57,6 +57,20 @@ format: install ## Sredi formatiranje
 
 mac-check: ## Da li je Mac dostupan preko tunela
 	@scripts/mac-check.sh
+
+mac-sync: mac-check ## Kopiraj processor/ i samples/ na Mac
+	@scripts/mac.sh sync
+
+mac-setup: mac-check ## Napravi Python okruženje i modele na Mac-u
+	@scripts/mac.sh setup
+
+mac-bench: mac-check ## Merenje na Mac-u, GPU pa procesor (nastavlja prekinuto)
+	@scripts/mac.sh bench
+
+mac-fetch: mac-check processor/.venv/bin/enlarge ## Vrati rezultate, uporedi sa serverom, dopuni docs/benchmarks.md
+	@scripts/mac.sh fetch
+	@$(PY) python tools/mac_report.py
+	@$(NODE) npx biome format --write docs/benchmarks.md
 
 models: ## Preuzmi modele i pretvori ih u ONNX (samo ono što nedostaje)
 	@# PyTorch treba samo za konverziju, pa živi u privremenom okruženju

@@ -1,4 +1,6 @@
-# Merenja procesora na serveru
+# Merenja procesora
+
+Server je opisan prvo, a poređenje sa Mac-om je [na kraju](#mac-gpu-naspram-servera).
 
 ## Preporuka
 
@@ -17,7 +19,7 @@
 
 Server nije bio slobodan: drugi korisnici su sve vreme držali opterećenje između 40 i 80 (poslednja kolona, na 64 jezgra). Na praznoj mašini brojevi bi bili bolji. Redosled rasporeda je pouzdaniji od samih vrednosti, a razlike do oko 20% ne znače ništa. Koliko gužva utiče vidi se po `x4plus` 4 × 16: prvo merenje je dalo upola manje i zato je ponovljeno, zajedno sa `swinir` 1 × 4 i 1 × 8.
 
-Prva tabela meri obradu pločica svih procesa istovremeno, 8–12 sekundi ili duže po redu, i iz toga računa vreme po fotografiji (bez čitanja i upisa, koji traju 1–3 s). Druga tabela su stvarna vremena od početka do kraja.
+Prva tabela meri obradu pločica svih procesa istovremeno, 8–12 sekundi ili duže po redu, i iz toga računa vreme po fotografiji (bez čitanja i upisa, koji traju 1–3 s). Druga tabela su stvarna vremena od početka do kraja, za jednu po jednu fotografiju sa 16 niti; izmerena su kasnije, uz manju gužvu.
 
 Ponoviti sa `make bench`: prekinuto merenje se nastavlja, a `uv run python tools/bench.py --fresh` u `processor/` kreće od početka. Tabele ispod upisuje skripta.
 
@@ -67,17 +69,31 @@ Ponoviti sa `make bench`: prekinuto merenje se nastavlja, a `uv run python tools
 
 ### Cele fotografije, od čitanja do upisa PNG-a (16 niti)
 
-`x4plus` i `swinir` su mereni sa četiri posla istovremeno (4 × 16), ostali pojedinačno.
-
-| Model   | Fotografija                       | Vreme (s) | Najveća memorija (MB) |
-| ------- | --------------------------------- | --------: | --------------------: |
-| lanczos | graffiti-painter-1016x1206.webp   |       4.7 |                   148 |
-| lanczos | graffiti-weathered-1124x1396.webp |       4.3 |                   171 |
-| general | graffiti-painter-1016x1206.webp   |      11.4 |                   314 |
-| general | graffiti-weathered-1124x1396.webp |      18.8 |                   348 |
-| x4plus  | graffiti-painter-1016x1206.webp   |     438.9 |                  2071 |
-| x4plus  | graffiti-weathered-1124x1396.webp |     477.4 |                  2077 |
-| swinir  | graffiti-painter-1016x1206.webp   |     514.4 |                  2000 |
-| swinir  | graffiti-weathered-1124x1396.webp |     534.2 |                  2006 |
+| Model   | Fotografija                       | Vreme (s) | Najveća memorija (MB) | Opterećenje pre merenja |
+| ------- | --------------------------------- | --------: | --------------------: | ----------------------: |
+| lanczos | graffiti-painter-1016x1206.webp   |       2.9 |                   150 |                      15 |
+| lanczos | graffiti-weathered-1124x1396.webp |       3.5 |                   175 |                      15 |
+| general | graffiti-painter-1016x1206.webp   |      11.1 |                   313 |                      16 |
+| general | graffiti-weathered-1124x1396.webp |      13.2 |                   351 |                      17 |
+| x4plus  | graffiti-painter-1016x1206.webp   |      94.0 |                  2108 |                      40 |
+| x4plus  | graffiti-weathered-1124x1396.webp |     100.2 |                  2113 |                      60 |
+| swinir  | graffiti-painter-1016x1206.webp   |     170.6 |                  2054 |                      43 |
+| swinir  | graffiti-weathered-1124x1396.webp |     188.9 |                  2058 |                      49 |
 
 <!-- bench:kraj -->
+
+## Mac GPU naspram servera
+
+ZAKLJUČAK
+
+- Vreme je od pokretanja komande do gotovog PNG-a, za jednu po jednu fotografiju, i uključuje učitavanje modela. Server radi sa 16 niti, a Mac CPU sa 10 (samo brza jezgra; sa svih 14 je sporiji).
+- Na serveru su tokom merenja radili i drugi korisnici, a na Mac-u samo uobičajeni programi (Chrome, poruke). Opterećenje Mac CPU merenja uključuje i merenje neposredno pre njega.
+- Mac CPU između ponovljenih merenja varira i za trećinu, pa je ta kolona samo okvirna. GPU merenja nisu ponavljana.
+- Memorija na Mac-u je `phys_footprint`, koji broji i memoriju GPU-a; na serveru je to najveći RSS.
+- Dozvoljena razlika u slici je 2 od 255 nivoa. Mreža na GPU-u odstupa oko 0,01 nivoa, što se vidi samo kad vrednost padne tik uz granicu zaokruživanja i pređe na susedni nivo; još jedan nivo je ostavljen za izoštravanje. Pogrešan CoreML format odstupa i 39 nivoa, pa ga ova granica sigurno hvata.
+
+Ponoviti postupkom iz [mac.md](mac.md). Tabele ispod upisuje `make mac-fetch`.
+
+<!-- mac:početak -->
+
+<!-- mac:kraj -->

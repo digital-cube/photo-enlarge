@@ -17,14 +17,15 @@ Sistemski Node se ne menja: `make` komande same uzimaju Node 24 iz [nvm](https:/
 
 ## Komande
 
-| Komanda                       | Šta radi                                                                 |
-| ----------------------------- | ------------------------------------------------------------------------ |
-| `make run`                    | servis i web zajedno, uz ponovno učitavanje pri izmeni                   |
-| `make check`                  | `make lint` (Biome, provera tipova, ruff) i `make test`                  |
-| `make db-up` / `make db-down` | podiže / zaustavlja bazu; podaci ostaju                                  |
-| `make models`                 | preuzima modele za uvećanje; `make test` to radi sam                     |
-| `make bench`                  | meri brzinu i memoriju, upisuje [docs/benchmarks.md](docs/benchmarks.md) |
-| `make mac-check`              | da li je Mac dostupan za testiranje ([docs/mac.md](docs/mac.md))         |
+| Komanda                                                | Šta radi                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `make run`                                             | servis i web zajedno, uz ponovno učitavanje pri izmeni                   |
+| `make check`                                           | `make lint` (Biome, provera tipova, ruff) i `make test`                  |
+| `make db-up` / `make db-down`                          | podiže / zaustavlja bazu; podaci ostaju                                  |
+| `make models`                                          | preuzima modele za uvećanje; `make test` to radi sam                     |
+| `make bench`                                           | meri brzinu i memoriju, upisuje [docs/benchmarks.md](docs/benchmarks.md) |
+| `make mac-check`                                       | da li je Mac dostupan za testiranje ([docs/mac.md](docs/mac.md))         |
+| `make mac-sync`, `mac-setup`, `mac-bench`, `mac-fetch` | test procesora na Mac-u, tim redom                                       |
 
 `make env` pravi `.env` sa nasumičnom lozinkom i prvim slobodnim portovima. Svaki checkout ima svoj `.env` i svoju bazu, pa više njih može da radi istovremeno.
 

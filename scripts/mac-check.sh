@@ -11,6 +11,22 @@ if error=$(ssh -p "$port" -o BatchMode=yes -o ConnectTimeout=5 "$user@$host" tru
   exit 0
 fi
 
+case $error in
+*"Host key verification failed"* | *"IDENTIFICATION HAS CHANGED"*)
+  # Port odgovara, ali ključ nije poznat: ponovno pokretanje tunela tu ne pomaže.
+  cat <<MSG
+Na $host:$port nešto odgovara, ali njegov SSH ključ nije potvrđen.
+
+Osoba na Mac-u pokreće:  ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+Na serveru se dobija:    ssh-keyscan -t ed25519 -p $port $host 2>/dev/null | ssh-keygen -lf -
+
+Tek ako su otisci isti, ključ se upisuje na serveru:
+  ssh-keyscan -t ed25519 -p $port $host 2>/dev/null >> ~/.ssh/known_hosts
+MSG
+  exit 1
+  ;;
+esac
+
 cat <<MSG
 Mac nije dostupan ($user@$host:$port).
 ${error:+ssh: $error

@@ -47,7 +47,7 @@ def enlarge(
         model = MODELS[params["model"]]
         network, provider = None, None
         if model.file and params["blend"] > 0:
-            network, provider = load_network(model, params["denoise"], threads, device)
+            network, provider = load_network(model, params, threads, device)
         with closing(Canvas(folder, width, height, source)) as canvas:
             for rows in upscale(source, width, height, params, model, network, progress):
                 canvas.write(rows)
@@ -153,8 +153,8 @@ def quantize(band: np.ndarray, rows: int = 32):
         yield np.clip(part, 0, 255, out=part).astype(np.uint8)
 
 
-def load_network(model: Model, denoise: float, threads: int, device: str) -> tuple[Network, str]:
-    # ONNX Runtime na Linux-u inače šalje telemetriju Microsoft-u; čita se pri uvozu.
+def load_network(model: Model, params: dict, threads: int, device: str) -> tuple[Network, str]:
+    # ONNX Runtime inače šalje telemetriju Microsoft-u, i na Mac-u; čita se pri uvozu.
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     import onnxruntime as ort
 
@@ -168,7 +168,12 @@ def load_network(model: Model, denoise: float, threads: int, device: str) -> tup
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
     options.log_severity_level = 3
-    session = ort.InferenceSession(model_bytes(model, denoise), options, providers=providers)
+    if providers[0] != "CPUExecutionProvider":
+        # CoreML traži poznate dimenzije; pločica je uvek ista, i na ivici slike.
+        for side in ("height", "width"):
+            options.add_free_dimension_override_by_name(side, params["tile"])
+    data = model_bytes(model, params["denoise"])
+    session = ort.InferenceSession(data, options, providers=providers)
     name = session.get_inputs()[0].name
 
     def run(pixels: np.ndarray) -> np.ndarray:
@@ -178,12 +183,17 @@ def load_network(model: Model, denoise: float, threads: int, device: str) -> tup
     return run, session.get_providers()[0].removesuffix("ExecutionProvider").lower()
 
 
-def select_providers(device: str, available: list[str]) -> list[str]:
+# Podrazumevani format (NeuralNetwork) računa u float16 i menja sliku: `x4plus` do 39 od 255
+# nivoa. MLProgram daje isto što i procesor (docs/mac.md).
+COREML_OPTIONS = {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUAndGPU"}
+
+
+def select_providers(device: str, available: list[str]) -> list:
     coreml, cpu = "CoreMLExecutionProvider", "CPUExecutionProvider"
     if device == "coreml" and coreml not in available:
         raise EnlargeError("device", "CoreML nije dostupan na ovoj mašini.")
     if device != "cpu" and coreml in available:
-        return [coreml, cpu]
+        return [(coreml, COREML_OPTIONS), cpu]
     return [cpu]
 
 
@@ -213,7 +223,10 @@ def peak_memory() -> int:
     """Najveća potrošnja ovog procesa u bajtovima.
 
     Na Linux-u `ru_maxrss` nasleđuje vrednost procesa koji ga je pokrenuo, pa se čita VmHWM.
+    Na Mac-u `ru_maxrss` ne broji memoriju GPU-a, pa se čita `phys_footprint`.
     """
+    if sys.platform == "darwin":
+        return peak_footprint()
     try:
         for line in Path("/proc/self/status").read_text().splitlines():
             if line.startswith("VmHWM:"):
@@ -222,5 +235,19 @@ def peak_memory() -> int:
         pass
     import resource
 
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak if sys.platform == "darwin" else peak * 1024
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+
+
+# Položaj polja `ri_lifetime_max_phys_footprint` u rusage_info_v4 (uuid zauzima prva dva).
+LIFETIME_MAX_FOOTPRINT = 30
+
+
+def peak_footprint() -> int:
+    import ctypes
+
+    # struct rusage_info_v4 iz <sys/resource.h>: samo polja od 8 bajtova
+    info = (ctypes.c_uint64 * 40)()
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.proc_pid_rusage(os.getpid(), 4, ctypes.byref(info)) != 0:
+        raise OSError(ctypes.get_errno(), "proc_pid_rusage")
+    return info[LIFETIME_MAX_FOOTPRINT]

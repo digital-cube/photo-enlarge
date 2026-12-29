@@ -1,10 +1,13 @@
 """Merenje na ovoj mašini (`make bench`); tabele upisuje u docs/benchmarks.md.
 
+Na Mac-u (`make mac-bench`) samo meri, za svaki --device posebno; poređenje sa serverom
+upisuje tools/mac_report.py na serveru.
+
 Prvi deo: brzina po pločici za razne odnose procesa i niti. Svi procesi rade istovremeno, a
 meri se tek kad su svi učitali model i obradili prvu pločicu. Drugi deo: obe fotografije iz
-samples/ od početka do kraja, svakim modelom.
+samples/ od početka do kraja, svakim modelom, jedna po jedna.
 
-Svako merenje se odmah čuva u var/bench.json, pa prekinuto merenje nastavlja gde je stalo.
+Svako merenje se odmah čuva u var/bench*.json, pa prekinuto merenje nastavlja gde je stalo.
 """
 
 from __future__ import annotations
@@ -17,11 +20,12 @@ import subprocess
 import sys
 import time
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
 SAMPLES = sorted((ROOT / "samples").glob("*.webp"))
-STATE = ROOT / "var" / "bench.json"
+MAC = sys.platform == "darwin"
 REPORT = ROOT / "docs" / "benchmarks.md"
 BEGIN, END = "<!-- bench:početak -->", "<!-- bench:kraj -->"
 
@@ -30,6 +34,9 @@ LAYOUTS = ((1, 4), (1, 8), (1, 16), (1, 32), (1, 64), (2, 32), (4, 16), (8, 8), 
 # Teški modeli sa pločicom 256 traže preko 2 GB po procesu, pa se meri i manja pločica.
 CASES = [(model, layout, 256) for model in MODELS for layout in LAYOUTS]
 CASES += [(model, layout, 128) for model in MODELS[1:] for layout in ((1, 16), *LAYOUTS[6:])]
+if MAC:
+    CASES = [(model, layout, 256) for model in MODELS for layout in ((1, 10), (1, 14))]
+MAC_GPU_CASES = [(model, layout, 256) for model in MODELS for layout in ((1, 4), (2, 4))]
 # Trajanje jednog merenja; proces uvek završi bar dve pločice.
 SECONDS = {"general": 8, "x4plus": 12, "swinir": 12}
 # Memorija procesa (GB) i koliko mora ostati slobodno drugima na mašini.
@@ -38,7 +45,7 @@ MEMORY_GB |= {("x4plus", 128): 0.8, ("swinir", 128): 0.8}
 RESERVE_GB = 5
 
 
-def worker(model: str, threads: int, tile: int, seconds: float) -> None:
+def worker(model: str, threads: int, tile: int, seconds: float, device: str) -> None:
     os.environ["OPENBLAS_NUM_THREADS"] = os.environ["VIPS_CONCURRENCY"] = str(threads)
     import tempfile
 
@@ -62,7 +69,7 @@ def worker(model: str, threads: int, tile: int, seconds: float) -> None:
             raise Done
 
     params = validate({"model": model, "tile": tile})
-    network, _ = engine.load_network(engine.MODELS[model], params["denoise"], threads, "cpu")
+    network, _ = engine.load_network(engine.MODELS[model], params, threads, device)
     with tempfile.TemporaryDirectory() as folder:
         source = open_source(SAMPLES[0], Path(folder), params["tile"])
         size = (source.width * 4, source.height * 4)
@@ -78,20 +85,25 @@ def worker(model: str, threads: int, tile: int, seconds: float) -> None:
 
 
 def available_gb() -> float:
+    if MAC:
+        run = partial(subprocess.run, capture_output=True, text=True, check=True)
+        total = int(run(["sysctl", "-n", "hw.memsize"]).stdout)
+        free = run(["memory_pressure", "-Q"]).stdout.rsplit(":", 1)[1].strip(" %\n")
+        return total * int(free) / 100 / 2**30
     for line in Path("/proc/meminfo").read_text().splitlines():
         if line.startswith("MemAvailable:"):
             return int(line.split()[1]) / 2**20
-    raise SystemExit("Merenje radi samo na Linux-u.")
+    raise SystemExit("Nepoznata slobodna memorija.")
 
 
-def measure_layout(model: str, processes: int, threads: int, tile: int) -> dict:
+def measure_layout(model: str, processes: int, threads: int, tile: int, device: str) -> dict:
     need = processes * MEMORY_GB[model, tile]
     free = available_gb()
     if need + RESERVE_GB > free:
         return {"skipped": f"traži {need:.0f} GB, slobodno {free:.0f} GB"}
     load = os.getloadavg()[0]
     command = [sys.executable, __file__, "--worker", model]
-    command += [str(threads), str(tile), str(SECONDS[model])]
+    command += [str(threads), str(tile), str(SECONDS[model]), device]
     running = [
         subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         for _ in range(processes)
@@ -114,27 +126,24 @@ def measure_layout(model: str, processes: int, threads: int, tile: int) -> dict:
     }
 
 
-def measure_full(outputs: Path) -> dict:
-    """Obe fotografije: laki modeli redom, a četiri teška posla zajedno, kao 4 × 16."""
+def measure_full(model: str, sample: Path, outputs: Path, device: str) -> dict:
     outputs.mkdir(parents=True, exist_ok=True)
-
-    def start(model: str, sample: Path) -> tuple[str, subprocess.Popen]:
-        target = outputs / f"{sample.stem}-{model}-4x.png"
-        command = [sys.executable, "-m", "enlarge.cli", "run", str(sample), str(target)]
-        command += ["--model", model, "--threads", "16", "--progress-json"]
-        return f"{model}|{sample.name}", subprocess.Popen(
-            command, stdout=subprocess.PIPE, text=True
-        )
-
-    def finish(job: tuple[str, subprocess.Popen]) -> tuple[str, dict]:
-        row = json.loads(job[1].communicate()[0].splitlines()[-1])
-        if row["type"] != "result":
-            raise SystemExit(f"{job[0]}: {row}")
-        return job[0], {"seconds": row["durationSeconds"], "memory": row["peakMemoryBytes"]}
-
-    done = [finish(start(m, sample)) for m in ("lanczos", "general") for sample in SAMPLES]
-    heavy = [start(model, sample) for model in ("x4plus", "swinir") for sample in SAMPLES]
-    return dict(done + [finish(job) for job in heavy])
+    target = outputs / f"{sample.stem}-{model}-4x.png"
+    command = [sys.executable, "-m", "enlarge.cli", "run", str(sample), str(target)]
+    command += ["--model", model, "--device", device, "--progress-json"]
+    load = os.getloadavg()[0]
+    output = subprocess.run(command, stdout=subprocess.PIPE, text=True).stdout
+    row = json.loads(output.splitlines()[-1])
+    if row["type"] != "result":
+        raise SystemExit(f"{model} {sample.name}: {row}")
+    return {
+        "seconds": row["durationSeconds"],
+        "memory": row["peakMemoryBytes"],
+        "provider": row["provider"],
+        "threads": row["threads"],
+        "load": load,
+        "date": f"{date.today():%d.%m.%Y}",
+    }
 
 
 def machine() -> str:
@@ -154,17 +163,23 @@ def machine() -> str:
     )
 
 
-def tables(state: dict) -> str:
+def sample_size() -> tuple[int, int]:
     from PIL import Image
 
+    with Image.open(SAMPLES[0]) as image:
+        return image.size
+
+
+def tile_count(tile: int) -> int:
     from enlarge.tiles import plan
 
-    with Image.open(SAMPLES[0]) as image:
-        width, height = image.size
-    tiles = {
-        tile: len(plan(width, width, tile, 32)) * len(plan(height, height, tile, 32))
-        for tile in {case[2] for case in CASES}
-    }
+    width, height = sample_size()
+    return len(plan(width, width, tile, 32)) * len(plan(height, height, tile, 32))
+
+
+def tables(state: dict) -> str:
+    width, height = sample_size()
+    tiles = {tile: tile_count(tile) for tile in {case[2] for case in CASES}}
     lines = [
         machine(),
         "",
@@ -191,54 +206,60 @@ def tables(state: dict) -> str:
         "",
         "### Cele fotografije, od čitanja do upisa PNG-a (16 niti)",
         "",
-        "`x4plus` i `swinir` su mereni sa četiri posla istovremeno (4 × 16), ostali pojedinačno.",
-        "",
-        "| Model | Fotografija | Vreme (s) | Najveća memorija (MB) |",
-        "| --- | --- | ---: | ---: |",
+        "| Model | Fotografija | Vreme (s) | Najveća memorija (MB) | Opterećenje pre merenja |",
+        "| --- | --- | ---: | ---: | ---: |",
     ]
     for key, row in state["full"].items():
         model, name = key.split("|")
-        lines.append(f"| {model} | {name} | {row['seconds']:.1f} | {row['memory'] / 2**20:.0f} |")
+        lines.append(
+            f"| {model} | {name} | {row['seconds']:.1f} | {row['memory'] / 2**20:.0f} | "
+            f"{row['load']:.0f} |"
+        )
     return "\n".join(lines)
 
 
-def write_report(text: str) -> None:
-    old = REPORT.read_text("utf-8") if REPORT.exists() else f"# Merenja\n\n{BEGIN}\n{END}\n"
-    head, rest = old.split(BEGIN, 1)
-    REPORT.write_text(f"{head}{BEGIN}\n\n{text}\n\n{END}{rest.split(END, 1)[1]}", "utf-8")
+def write_report(text: str, begin: str = BEGIN, end: str = END) -> None:
+    head, rest = REPORT.read_text("utf-8").split(begin, 1)
+    REPORT.write_text(f"{head}{begin}\n\n{text}\n\n{end}{rest.split(end, 1)[1]}", "utf-8")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fresh", action="store_true", help="zaboravi ranija merenja")
-    parser.add_argument("--outputs", type=Path, default=ROOT / "var" / "bench")
-    parser.add_argument("--worker", nargs=4, help=argparse.SUPPRESS)
+    parser.add_argument("--device", choices=("cpu", "coreml"), default="cpu")
+    parser.add_argument("--worker", nargs=5, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.worker:
-        model, threads, tile, seconds = args.worker
-        worker(model, int(threads), int(tile), float(seconds))
+        model, threads, tile, seconds, device = args.worker
+        worker(model, int(threads), int(tile), float(seconds), device)
         return
 
+    name = f"bench-{args.device}" if MAC else "bench"
+    path = ROOT / "var" / f"{name}.json"
     state: dict = {"layouts": {}, "full": {}}
-    if STATE.exists() and not args.fresh:
-        state = json.loads(STATE.read_text())
-    STATE.parent.mkdir(exist_ok=True)
+    if path.exists() and not args.fresh:
+        state = json.loads(path.read_text())
+    path.parent.mkdir(exist_ok=True)
 
-    def remember() -> None:
-        STATE.write_text(json.dumps(state, indent=1))
+    def remember(key: str, row: dict) -> None:
+        path.write_text(json.dumps(state, indent=1))
+        print(f"{args.device} {key} {row}", flush=True)
 
-    for index, (model, layout, tile) in enumerate(CASES):
+    for model, layout, tile in MAC_GPU_CASES if args.device == "coreml" else CASES:
         key = f"{model}|{layout[0]}x{layout[1]}|{tile}"
         if key not in state["layouts"]:
-            row = state["layouts"][key] = measure_layout(model, *layout, tile)
-            remember()
-            print(f"[{index + 1}/{len(CASES)}] {key} {row}", flush=True)
-    if not state["full"]:
-        state["full"] = measure_full(args.outputs)
-        remember()
-        print(f"cele fotografije: {state['full']}", flush=True)
-    write_report(tables(state))
-    print(f"Upisano u {REPORT.relative_to(ROOT)}")
+            row = state["layouts"][key] = measure_layout(model, *layout, tile, args.device)
+            remember(key, row)
+    for model in ("lanczos", *MODELS):
+        for sample in SAMPLES:
+            key = f"{model}|{sample.name}"
+            if key not in state["full"]:
+                row = measure_full(model, sample, ROOT / "var" / name, args.device)
+                state["full"][key] = row
+                remember(key, row)
+    if not MAC:
+        write_report(tables(state))
+        print(f"Upisano u {REPORT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

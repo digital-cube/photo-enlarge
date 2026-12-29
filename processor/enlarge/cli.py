@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -77,6 +78,12 @@ def read_params(args: argparse.Namespace) -> dict:
 def available_cores() -> int:
     if hasattr(os, "sched_getaffinity"):
         return len(os.sched_getaffinity(0))
+    if sys.platform == "darwin":
+        # Sa štedljivim jezgrima M3 Max je sporiji: 14 niti gubi od 10 (docs/benchmarks.md).
+        name = "hw.perflevel0.physicalcpu"
+        output = subprocess.run(["sysctl", "-n", name], capture_output=True, text=True).stdout
+        if output.strip().isdigit():
+            return int(output)
     return os.cpu_count() or 1
 
 

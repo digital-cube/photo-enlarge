@@ -19,7 +19,7 @@ Ulaz je JPEG, PNG ili WebP. Svaki parametar iz šeme je i opcija (`--model`, `--
 | ---------------------------- | ---------------------------------------------------------------------------------------------- |
 | `--params-json <fajl\|->`    | parametri kao JSON objekat, iz fajla ili sa standardnog ulaza; pojedinačna opcija ima prednost |
 | `--progress-json`            | napredak, rezultat i greške kao JSON redovi na standardnom izlazu                              |
-| `--device auto\|cpu\|coreml` | `auto` bira CoreML ako postoji, inače procesor. CoreML još nije isproban                       |
+| `--device auto\|cpu\|coreml` | `auto` bira CoreML (GPU na Mac-u) ako postoji, inače procesor                                  |
 
 - Kada `format` nije zadat, određuje ga nastavak izlaznog fajla; za nepoznat nastavak je PNG.
 - Izlaz se pojavljuje tek kad je ceo upisan. Prekid (`SIGTERM`) ne ostavlja ni izlaz ni privremene fajlove; izlazni kod je 143. Prekid čeka kraj tekuće pločice.
@@ -105,7 +105,7 @@ Slika:
 - Providnost se uvećava Lanczos-om, a model vidi samo boju. JPEG nema providnost, pa podloga postaje bela.
 - Siva slika ostaje siva. CMYK i 16-bitni ulaz se svode na 8-bitni sRGB.
 
-ONNX Runtime na Linux-u podrazumevano šalje telemetriju Microsoft-u. Procesor je isključuje pre učitavanja (`ORT_DISABLE_TELEMETRY`).
+ONNX Runtime podrazumevano šalje telemetriju Microsoft-u. Procesor je isključuje pre učitavanja (`ORT_DISABLE_TELEMETRY`).
 
 ## Razvoj
 
