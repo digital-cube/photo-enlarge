@@ -18,3 +18,5 @@ search:
   fields: [name]
 default_sort:
   - { field: created_at, dir: desc }
+row_action_defs:
+  - { kind: remove, label: Obriši, icon: "lucide:trash-2", variant: destructive }

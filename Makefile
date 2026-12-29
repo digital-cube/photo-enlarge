@@ -40,6 +40,7 @@ run: install db-up models processor/.venv/bin/enlarge ## Servis + web
 
 test: install db-up models processor/.venv/bin/enlarge ## Testovi
 	@$(NODE) npm test -w server
+	@$(NODE) npm test -w web
 	@$(PY) pytest -q
 
 lint: install ## Biome i provera tipova

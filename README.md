@@ -1,6 +1,6 @@
 # photo-enlarge
 
-Interni alat za uvećanje fotografija sa web interfejsom. Servis prima zahteve za uvećanje, drži ih u redu i pokreće više obrada istovremeno. Interfejs za sada ima samo ekran sa fotografijama; uvećanje se pokreće preko API-ja.
+Interni alat za uvećanje fotografija sa web interfejsom. Servis prima zahteve za uvećanje, drži ih u redu i pokreće više obrada istovremeno. U interfejsu se fotografija doda, podese se parametri, pokrene obrada i preuzme rezultat. Grupna obrada za sada ide samo preko API-ja.
 
 ## Pokretanje
 
@@ -11,7 +11,7 @@ nvm install   # samo prvi put: Node verzija iz .nvmrc, za ovog korisnika
 make run      # .env, zavisnosti, baza, servis i web
 ```
 
-Adrese servisa i web aplikacije su u `.env` (podrazumevano 4310 i 4320). Otvoriti `http://127.0.0.1:4320`, pa „Dodaj fotografije"; probne slike su u `samples/`.
+Adrese servisa i web aplikacije su u `.env` (podrazumevano 4310 i 4320). Otvoriti `http://127.0.0.1:4320`, pa „Dodaj fotografiju"; probne slike su u `samples/`.
 
 Sistemski Node se ne menja: `make` komande same uzimaju Node 24 iz [nvm](https://github.com/nvm-sh/nvm)-a (`scripts/with-node.sh`). Za ručni rad u terminalu prvo uraditi `nvm use`.
 
@@ -45,6 +45,14 @@ Sistemski Node se ne menja: `make` komande same uzimaju Node 24 iz [nvm](https:/
 - **Pristup.** Prijave nema, pa servis sluša samo na `127.0.0.1`. Ko može da mu pristupi, može da čita i menja sve.
 - **Jedan servis po bazi.** Novi start povlači vola i memento ključ prethodnog i vraća u red poslove koji su bili u obradi.
 
+## Interfejs
+
+Adresa `?photo=<id>` otvara ekran fotografije; bez nje je lista. U `web/src/` je po folder za svaku celinu: `photos`, `params`, `presets`, `jobs`.
+
+- **Panel sa parametrima** nastaje iz `GET /enlarge/params`. Nov parametar se dodaje samo u `processor/enlarge/params.py`; kontrolu bira njegov tip, a `advanced` ga sklanja u napredna podešavanja. Servis šemu čita jednom, pa ga posle izmene procesora treba ponovo pokrenuti.
+- **Tekstovi** su u `web/src/text/sr.ts`. Nov jezik je fajl sa istim ključevima i jedan red u `web/src/text/index.ts`. Naslovi i opisi parametara stižu iz procesora, a nazivi polja iz `collections/<ime>/schema.json`.
+- **Brisanje.** `photos` i `jobs` se kroz `udc/mutate` samo čitaju. Akcije `photos.remove` i `jobs.remove` uz red brišu i fajlove iz vola.
+
 ## Obrada
 
 Red je tabela `jobs`; `server/src/jobs/queue.ts` uzima poslove redom i za svaki pokreće `enlarge`. U `.env` se podešavaju `ENLARGE_CONCURRENCY` (obrada istovremeno) i `ENLARGE_THREADS_PER_JOB` (niti po obradi). Kad nisu zadati, obrada dobija 8 niti, a istovremeno ih radi koliko staje u broj jezgara. Parametar `threads` na samom poslu ima prednost.
@@ -57,6 +65,8 @@ Red je tabela `jobs`; `server/src/jobs/queue.ts` uzima poslove redom i za svaki 
 | `POST /udc/jobs.cancel`       | `id`                                        |                                         |
 | `POST /udc/jobs.cancel_batch` | `batch_id`                                  | `canceled`: koliko ih je otkazano       |
 | `POST /udc/jobs.retry`        | `id` neuspelog ili otkazanog posla          |                                         |
+| `POST /udc/jobs.remove`       | `id` posla koji ne čeka i ne radi           | briše i njegov rezultat                 |
+| `POST /udc/photos.remove`     | `id` fotografije                            | briše i njene obrade i rezultate        |
 | `POST /udc/jobs.batch`        | `batch_id`                                  | broj poslova po stanju, ukupan napredak |
 | `POST /udc/read`              | `collection: "jobs"`, `id`                  | jedan posao                             |
 | `GET /udc/changes`            | `?collections=jobs`                         | SSE tok: ID-jevi promenjenih poslova    |

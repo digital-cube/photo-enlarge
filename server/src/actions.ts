@@ -9,11 +9,21 @@ export const PHOTO_FILES = {
   instanceId: "00000000-0000-4000-8000-000000000001",
 } as const;
 
+/** Formati koje čita procesor, kako ih zove `sharp`. */
+export const PHOTO_FORMATS = ["webp", "jpeg", "png"] as const;
+
 /** Upisuje već poslat vola fajl u kolekciju `photos`; dimenzije i format čita iz same slike. */
 export const addPhoto = defineHostAction({
   name: "photos.add",
   request: z.object({ file_id: z.uuid() }),
   response: z.object({ id: z.string() }),
+});
+
+/** Briše fotografiju, njene obrade i sve njihove fajlove; obrada u toku se prekida. */
+export const removePhoto = defineHostAction({
+  name: "photos.remove",
+  request: z.object({ id: z.string() }),
+  response: z.object({}),
 });
 
 /** Rezultati jedne fotografije su u zasebnoj vola instanci, sa ID-jem fotografije. */
@@ -69,6 +79,13 @@ export const cancelBatch = defineHostAction({
 /** Vraća neuspeo ili otkazan posao na kraj reda. */
 export const retryJob = defineHostAction({
   name: "jobs.retry",
+  request: z.object({ id: z.string() }),
+  response: z.object({}),
+});
+
+/** Briše završen, neuspeo ili otkazan posao, zajedno sa rezultatom. */
+export const removeJob = defineHostAction({
+  name: "jobs.remove",
   request: z.object({ id: z.string() }),
   response: z.object({}),
 });

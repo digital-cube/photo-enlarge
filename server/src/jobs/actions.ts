@@ -9,6 +9,8 @@ import {
   cancelJob,
   createBatch,
   createJob,
+  removeJob,
+  removePhoto,
   retryJob,
 } from "../actions.ts";
 import { jobs, presets } from "../db/schema.ts";
@@ -60,6 +62,16 @@ export function registerJobActions(dispatcher: Dispatcher, { db, queue, schema }
 
   dispatcher.register(retryJob, async ({ id }) => {
     await queue.retry(id);
+    return {};
+  });
+
+  dispatcher.register(removeJob, async ({ id }) => {
+    await queue.remove(id);
+    return {};
+  });
+
+  dispatcher.register(removePhoto, async ({ id }) => {
+    await queue.removePhoto(id);
     return {};
   });
 

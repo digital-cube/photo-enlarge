@@ -129,6 +129,7 @@ PARAMS: tuple[Param, ...] = (
         "Format",
         "Format izlazne slike. WebP ide najviše do 16383, a JPEG do 65535 piksela po strani.",
         options=(("png", "PNG"), ("webp", "WebP"), ("jpeg", "JPEG")),
+        advanced=True,
     ),
     Param(
         "quality",
@@ -140,6 +141,7 @@ PARAMS: tuple[Param, ...] = (
         maximum=100,
         step=1,
         applies_to=("format", ("webp", "jpeg")),
+        advanced=True,
     ),
     Param(
         "tile",

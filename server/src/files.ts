@@ -39,6 +39,19 @@ export class Files {
     return response.json().id;
   }
 
+  /** Briše sve fajlove jedne instance. */
+  async removeAll(owner: FileOwner): Promise<void> {
+    for (;;) {
+      const response = await this.app.inject({ url: `${url(owner)}?limit=200` });
+      if (response.statusCode !== 200) {
+        throw new Error(`vola: ${response.statusCode} pri čitanju spiska fajlova`);
+      }
+      const files: { id: string }[] = response.json().files;
+      if (files.length === 0) return;
+      for (const file of files) await this.remove(owner, file.id);
+    }
+  }
+
   async remove(owner: FileOwner, fileId: string): Promise<void> {
     const response = await this.app.inject({
       method: "DELETE",

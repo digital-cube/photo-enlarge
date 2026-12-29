@@ -9,7 +9,7 @@ import * as vola from "@vol-a/server";
 import { eq } from "drizzle-orm";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import sharp from "sharp";
-import { addPhoto, PARAMS_ROUTE, PHOTO_FILES } from "./actions.ts";
+import { addPhoto, PARAMS_ROUTE, PHOTO_FILES, PHOTO_FORMATS } from "./actions.ts";
 import { Activity } from "./activity.ts";
 import { runAllMigrations } from "./db/migrate.ts";
 import { photos } from "./db/schema.ts";
@@ -100,23 +100,23 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     defaultLocale: "sr",
   });
 
-  const registry = loadRegistry(COLLECTIONS, (asset, reg) =>
-    asset.name === "jobs"
-      ? new PostgresTableSource({
-          db,
-          schema: asset.schema,
-          table: "jobs",
-          idType: "text",
-          versionColumn: "row_version",
-          readOnly: true, // stanje posla menja samo red poslova, preko akcija jobs.*
-          fields: {
-            wait_seconds: { sql: "extract(epoch from started_at - queued_at)::float8" },
-            duration_seconds: { sql: "extract(epoch from finished_at - started_at)::float8" },
-            result_size_bytes: { sql: "result_size_bytes::float8" },
-          },
-        })
-      : makeSource(asset, { db, registry: reg }),
-  );
+  // Ove kolekcije menjaju samo akcije photos.* i jobs.*: one vode računa i o fajlovima i o redu.
+  const readOnly = { db, idType: "text", versionColumn: "row_version", readOnly: true } as const;
+  const registry = loadRegistry(COLLECTIONS, (asset, reg) => {
+    const { name, schema } = asset;
+    if (name === "photos") return new PostgresTableSource({ ...readOnly, schema, table: name });
+    if (name !== "jobs") return makeSource(asset, { db, registry: reg });
+    return new PostgresTableSource({
+      ...readOnly,
+      schema,
+      table: name,
+      fields: {
+        wait_seconds: { sql: "extract(epoch from started_at - queued_at)::float8" },
+        duration_seconds: { sql: "extract(epoch from finished_at - started_at)::float8" },
+        result_size_bytes: { sql: "result_size_bytes::float8" },
+      },
+    });
+  });
   const changes = createChangeFeed();
   const dispatcher = createDispatcher(registry, { log: app.log, changes });
 
@@ -153,6 +153,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       .catch(() => {
         throw new UdcError("validation_error", "fajl nije slika koju umemo da pročitamo");
       });
+    if (!PHOTO_FORMATS.some((format) => format === image.format)) {
+      throw new UdcError("validation_error", `format ${image.format} nije podržan`);
+    }
     const [created] = await db
       .insert(photos)
       .values({

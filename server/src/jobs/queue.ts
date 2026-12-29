@@ -3,7 +3,7 @@ import { join, parse } from "node:path";
 import { UdcError } from "@jsudc/core";
 import type { ChangeFeed } from "@jsudc/server";
 import type { Db } from "@jsudc/server/postgres";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { PHOTO_FILES, resultFiles } from "../actions.ts";
 import type { Activity, ActivityType } from "../activity.ts";
@@ -18,6 +18,7 @@ type Photo = typeof photos.$inferSelect;
 /** Jedna obrada u toku. Ne vodi se po ID-ju posla: otkazan pa ponovljen posao kratko ima dve. */
 interface Run {
   jobId: string;
+  photoId: string;
   abort: AbortController;
   done: Promise<void>;
 }
@@ -122,6 +123,33 @@ export class JobQueue {
     this.wake();
   }
 
+  /** Briše posao koji više ne čeka i ne radi, pa njegov rezultat. */
+  async remove(id: string): Promise<void> {
+    const [job] = await this.o.db
+      .delete(jobs)
+      .where(and(eq(jobs.id, id), notInArray(jobs.status, ["queued", "running"])))
+      .returning();
+    if (!job) throw await this.refusal(id, "posao prvo treba otkazati");
+    this.notify("delete", [job]);
+    if (job.result_file_id) {
+      await this.o.files.remove(resultFiles(job.photo_id), job.result_file_id);
+    }
+  }
+
+  /**
+   * Briše fotografiju; poslove uz nju briše baza. Fajlovi idu posle reda: obrada koja baš tada
+   * čuva rezultat više ne nalazi svoj posao, pa taj fajl briše sama.
+   */
+  async removePhoto(id: string): Promise<void> {
+    const [photo] = await this.o.db.delete(photos).where(eq(photos.id, id)).returning();
+    if (!photo) throw new UdcError("not_found", `fotografija ne postoji: ${id}`);
+    for (const run of this.runs) if (run.photoId === id) run.abort.abort();
+    void this.o.changes.notify("photos", { op: "delete", ids: [id] });
+    void this.o.changes.notify("jobs", { op: "delete" });
+    await this.o.files.remove(PHOTO_FILES, photo.file_id);
+    await this.o.files.removeAll(resultFiles(id));
+  }
+
   /** Popunjava slobodna mesta poslovima iz reda. */
   wake(): void {
     if (this.closed) return;
@@ -180,7 +208,12 @@ export class JobQueue {
   }
 
   private start(job: Job): void {
-    const run: Run = { jobId: job.id, abort: new AbortController(), done: Promise.resolve() };
+    const run: Run = {
+      jobId: job.id,
+      photoId: job.photo_id,
+      abort: new AbortController(),
+      done: Promise.resolve(),
+    };
     this.runs.add(run);
     run.done = this.process(job, run.abort)
       .catch((error) => this.o.log.error({ err: error, job: job.id }, "ishod posla nije upisan"))
@@ -321,7 +354,7 @@ export class JobQueue {
     });
   }
 
-  private notify(op: "insert" | "update", rows: { id: string }[]): void {
+  private notify(op: "insert" | "update" | "delete", rows: { id: string }[]): void {
     if (rows.length) void this.o.changes.notify("jobs", { op, ids: rows.map((row) => row.id) });
   }
 }

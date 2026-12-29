@@ -1,35 +1,53 @@
-import type { UdcClient } from "@jsudc/core/client";
-import { UdcDataView } from "@jsudc/react";
-import { useToast } from "@jsudc/react/ui";
-import { addPhoto, PHOTO_FILES } from "@photo-enlarge/server/actions";
+import { useUrlSearchParams } from "@jsudc/react";
 import { VolaUploadButton } from "@vol-a/react";
+import { useState } from "react";
+import { PhotoList } from "./photos/PhotoList.tsx";
+import { PhotoScreen, type Settings } from "./photos/PhotoScreen.tsx";
+import { PHOTO_ACCEPT, useAddPhoto } from "./photos/useAddPhoto.ts";
+import { useText } from "./text/index.ts";
 
-export function App({ udc }: { udc: UdcClient }) {
-  const { toast } = useToast();
+/** Lista, ili ekran fotografije iz `?photo=<id>`. Fotografija može da se spusti bilo gde. */
+export function App() {
+  const { t } = useText();
+  const [search, setSearch] = useUrlSearchParams();
+  const [settings, setSettings] = useState<Settings>({ values: {}, presetId: null });
+  const photoId = search.get("photo");
 
-  async function register(fileId: string) {
-    try {
-      await udc.call(addPhoto, { file_id: fileId });
-    } catch (error) {
-      toast({ title: "Fotografija nije dodata", description: String(error) });
-    }
-  }
+  const open = (id: string | null) =>
+    setSearch((current) => {
+      const next = new URLSearchParams(current);
+      if (id) next.set("photo", id);
+      else next.delete("photo");
+      return next;
+    });
+  const { uploads, options, drop } = useAddPhoto(open);
 
   return (
-    <main className="app">
+    <main className="app" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
       <header className="app-header">
-        <h1>photo-enlarge</h1>
+        <span className="app-name">photo-enlarge</span>
+        <span className="hint">{t("DROP_PHOTO")}</span>
         <VolaUploadButton
-          {...PHOTO_FILES}
-          accept="image/*"
-          multiple
+          {...options}
           encryption="none"
-          onUploaded={({ fileId }) => void register(fileId)}
+          accept={PHOTO_ACCEPT}
+          multiple={false}
+          uploads={uploads}
         >
-          Dodaj fotografije
+          {t("ADD_PHOTO")}
         </VolaUploadButton>
       </header>
-      <UdcDataView collection="photos" />
+      {photoId ? (
+        <PhotoScreen
+          key={photoId}
+          id={photoId}
+          settings={settings}
+          onSettings={setSettings}
+          onClose={() => open(null)}
+        />
+      ) : (
+        <PhotoList onOpen={open} />
+      )}
     </main>
   );
 }

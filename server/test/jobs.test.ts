@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { UdcClient } from "@jsudc/core/client";
 import sharp from "sharp";
 import { resultFiles } from "../src/actions.ts";
-import { createSandbox, startApp, type TestApp } from "./harness.ts";
+import { createSandbox, FILES, startApp, type TestApp } from "./harness.ts";
 
 let sandbox: Awaited<ReturnType<typeof createSandbox>>;
 let app: TestApp;
@@ -191,8 +191,62 @@ test("brisanje fotografije prekida njenu obradu", async () => {
   const photo = await app.photo(bytes, "za-brisanje.png");
   const id = await create({ hang: true, stepMs: 300 }, photo);
   await reach(id, "running");
-  await app.call("mutate", { collection: "photos", op: "delete", id: photo });
+  await app.call("photos.remove", { id: photo });
   await cleaned();
+});
+
+/** Fajlovi rezultata jedne fotografije, kako ih vidi vola. */
+async function results(photoId: string): Promise<{ id: string }[]> {
+  const response = await fetch(`${app.origin}/vola/files/results/${photoId}`);
+  return (await response.json()).files;
+}
+
+test("brisanje pojedine obrade briše i njen rezultat", async () => {
+  const photo = await app.photo(bytes, "dve-obrade.png");
+  const first = await create({}, photo);
+  const second = await create({}, photo);
+  await reach(first, "done");
+  const kept = await reach(second, "done");
+  assert.equal((await results(photo)).length, 2);
+
+  await app.call("jobs.remove", { id: first });
+  assert.equal(
+    (await app.udc("read", { collection: "jobs", id: first })).payload.code,
+    "not_found",
+  );
+  assert.deepEqual(
+    (await results(photo)).map((file) => file.id),
+    [kept.result_file_id],
+  );
+  assert.equal((await app.udc("jobs.remove", { id: first })).payload.code, "not_found");
+});
+
+test("obrada u toku se ne briše dok se ne otkaže", async () => {
+  const id = await create({ hang: true });
+  await reach(id, "running");
+  const refused = await app.udc("jobs.remove", { id });
+  assert.match(refused.payload.message, /prvo treba otkazati/);
+  await app.call("jobs.cancel", { id });
+  await app.call("jobs.remove", { id });
+  await cleaned();
+});
+
+test("brisanje fotografije briše njen fajl, obrade i rezultate", async () => {
+  const photo = await app.photo(bytes, "sve-odlazi.png");
+  const job = await create({}, photo);
+  await reach(job, "done");
+  const { file_id } = (await app.call("read", { collection: "photos", id: photo })).row;
+
+  await app.call("photos.remove", { id: photo });
+  for (const [collection, id] of [
+    ["photos", photo],
+    ["jobs", job],
+  ]) {
+    assert.equal((await app.udc("read", { collection, id })).payload.code, "not_found");
+  }
+  assert.deepEqual(await results(photo), []);
+  assert.equal((await fetch(`${app.origin}${FILES}/${file_id}`)).status, 404);
+  assert.equal((await app.udc("photos.remove", { id: photo })).payload.code, "not_found");
 });
 
 test("posle ponovnog pokretanja prekinuti poslovi idu prvi", async () => {

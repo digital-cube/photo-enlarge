@@ -10,12 +10,13 @@ import { VolaProvider } from "@vol-a/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { messages } from "./text/index.ts";
 
 const vola = new VolaClient({ baseUrl: "/vola" });
 const udc = new UdcClient({ httpUrl: "" });
 const queryClient = createUdcQueryClient();
-// Nazivi polja su u collections/<ime>/schema.json (`label`).
-const messages = { COLLECTIONS: { PHOTOS: { en: "Photos", sr: "Fotografije" } } };
+/** Dok je tok promena prekinut, liste se osvežavaju ovako često. */
+const changes = { fallbackPollMs: 3000 };
 const renderers = createRendererRegistry(cardsRenderer, tableRenderer);
 
 createRoot(document.getElementById("root") as HTMLElement).render(
@@ -23,8 +24,8 @@ createRoot(document.getElementById("root") as HTMLElement).render(
     {/* VolaProvider donosi i18n, TanStack Query, tooltip-e i toast-ove, ali njegov UDC klijent
         gleda u vola kolekcije; UdcProvider ispod ga usmerava na naše. */}
     <VolaProvider client={vola} queryClient={queryClient} locale="sr" messages={messages}>
-      <UdcProvider client={udc} renderers={renderers} changes>
-        <App udc={udc} />
+      <UdcProvider client={udc} renderers={renderers} changes={changes}>
+        <App />
       </UdcProvider>
     </VolaProvider>
   </StrictMode>,

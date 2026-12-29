@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import pg from "pg";
+import sharp from "sharp";
 import { addPhoto } from "../src/actions.ts";
 import { buildApp } from "../src/app.ts";
 import { createSandbox, FILES, sample, startApp, type TestApp } from "./harness.ts";
@@ -91,11 +92,22 @@ test("photos.add odbija nepostojeći fajl i fajl koji nije slika", async () => {
   assert.equal(refused.payload.code, "validation_error");
 });
 
-test("jobs se ne menja mimo reda poslova", async () => {
+test("photos.add odbija format koji procesor ne čita", async () => {
+  const gif = await sharp({ create: { width: 4, height: 4, channels: 3, background: "teal" } })
+    .gif()
+    .toBuffer();
+  const refused = await udc(addPhoto.name, { file_id: await upload(gif, "slika.gif") });
+  assert.match(refused.payload.message, /format gif nije podržan/);
+});
+
+test("jobs i photos se menjaju samo preko svojih akcija", async () => {
   const { payload } = await udc("list", { collection: "photos" });
   const row = { photo_id: payload.rows[0].__meta.id, params: { scale: 2 } };
   const refused = await udc("mutate", { collection: "jobs", op: "insert", row });
   assert.equal(refused.kind, "udc.mutate.err");
+  const { id } = payload.rows[0].__meta;
+  const kept = await udc("mutate", { collection: "photos", op: "delete", id });
+  assert.equal(kept.kind, "udc.mutate.err");
 });
 
 test("vola ne daje ključ zahtevima sa drugih sajtova", async () => {
