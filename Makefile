@@ -1,7 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help env install db-up db-down run test lint check format mac-check
+.PHONY: help env install db-up db-down run test lint check format mac-check models bench
 
 NODE := scripts/with-node.sh
+PY := cd processor && uv run --frozen
 # Svaki checkout (worktree) ima svoj compose projekat, pa i svoju bazu.
 PROJECT := photo-enlarge-$(shell basename "$(CURDIR)" | tr 'A-Z_' 'a-z-' | tr -cd 'a-z0-9-')
 COMPOSE ?= $(shell command -v podman-compose >/dev/null 2>&1 && echo podman-compose || echo docker compose) -p $(PROJECT)
@@ -33,17 +34,29 @@ db-down: env ## Zaustavi PostgreSQL (podaci ostaju)
 run: install db-up ## Servis + web
 	@$(NODE) scripts/dev.sh
 
-test: install db-up ## Testovi
+test: install db-up models ## Testovi
 	@$(NODE) npm test -w server
+	@$(PY) pytest -q
 
 lint: install ## Biome i provera tipova
 	@$(NODE) npm run lint
 	@$(NODE) npm run typecheck --workspaces
+	@$(PY) ruff check .
+	@$(PY) ruff format --check .
 
 check: lint test ## lint + test
 
 format: install ## Sredi formatiranje
 	@$(NODE) npm run format
+	@$(PY) ruff format .
 
 mac-check: ## Da li je Mac dostupan preko tunela
 	@scripts/mac-check.sh
+
+models: ## Preuzmi modele i pretvori ih u ONNX (samo ono što nedostaje)
+	@# PyTorch treba samo za konverziju, pa živi u privremenom okruženju
+	@cd processor && if [ "$$(ls $${ENLARGE_MODELS_DIR:-models}/*.onnx 2>/dev/null | wc -l)" -lt 4 ]; then \
+	  uv run --frozen --isolated --group convert python tools/convert_models.py; fi
+
+bench: models ## Izmeri brzinu i memoriju, upiši docs/benchmarks.md
+	@$(PY) python tools/bench.py

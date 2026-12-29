@@ -6,3 +6,6 @@ var/
 *.tsbuildinfo
 __pycache__/
 .venv/
+processor/models/
+.pytest_cache/
+.ruff_cache/
