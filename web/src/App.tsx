@@ -1,6 +1,7 @@
 import { useUrlSearchParams } from "@jsudc/react";
 import { VolaUploadButton } from "@vol-a/react";
 import { useState } from "react";
+import { COMPARE_KEYS } from "./compare/state.ts";
 import { PhotoList } from "./photos/PhotoList.tsx";
 import { PhotoScreen, type Settings } from "./photos/PhotoScreen.tsx";
 import { PHOTO_ACCEPT, useAddPhoto } from "./photos/useAddPhoto.ts";
@@ -16,6 +17,7 @@ export function App() {
   const open = (id: string | null) =>
     setSearch((current) => {
       const next = new URLSearchParams(current);
+      for (const key of COMPARE_KEYS) next.delete(key);
       if (id) next.set("photo", id);
       else next.delete("photo");
       return next;

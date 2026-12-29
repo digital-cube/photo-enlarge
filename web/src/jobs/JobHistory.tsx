@@ -2,9 +2,10 @@ import { useDateFormat } from "@jsudc/react";
 import { formatBytes } from "@jsudc/react/headless";
 import { Button } from "@jsudc/react/ui";
 import { useState } from "react";
-import { applies, isNumeric, type Param, type Schema } from "../params/schema.ts";
+import { applies, type Param, type Schema } from "../params/schema.ts";
 import { useText } from "../text/index.ts";
 import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
+import { paramText } from "./describe.ts";
 import { JobStatus } from "./JobStatus.tsx";
 import { formatDuration, isActive, type Job, resultUrl, type useJobActions } from "./jobs.ts";
 
@@ -12,13 +13,13 @@ interface Props {
   jobs: Job[];
   schema: Schema;
   actions: ReturnType<typeof useJobActions>;
-  /** Obrada čiji je rezultat trenutno na ekranu. */
-  shownId: string | null;
+  /** Obrade čiji su rezultati trenutno na ekranu. */
+  shownIds: string[];
   onShow: (job: Job) => void;
   onLoadParams: (job: Job) => void;
 }
 
-export function JobHistory({ jobs, schema, actions, shownId, onShow, onLoadParams }: Props) {
+export function JobHistory({ jobs, schema, actions, shownIds, onShow, onLoadParams }: Props) {
   const { t } = useText();
   const [removing, setRemoving] = useState<Job | null>(null);
   return (
@@ -32,7 +33,7 @@ export function JobHistory({ jobs, schema, actions, shownId, onShow, onLoadParam
             job={job}
             schema={schema}
             actions={actions}
-            shown={job.id === shownId}
+            shown={shownIds.includes(job.id)}
             onShow={() => onShow(job)}
             onLoadParams={() => onLoadParams(job)}
             onRemove={() => setRemoving(job)}
@@ -70,11 +71,7 @@ function HistoryItem({ job, schema, actions, shown, onShow, onLoadParams, onRemo
   const { dateTime } = useDateFormat();
   const download = resultUrl(job, { download: true });
 
-  const text = (param: Param) => {
-    const value = job.params[param.name];
-    if (isNumeric(param) && typeof value === "number") return number(value);
-    return param.options?.find((option) => option.value === value)?.title ?? String(value);
-  };
+  const text = (param: Param) => paramText(param, job.params[param.name], number);
   const given = schema.params.filter(({ name }) => name in job.params);
   // Ukratko: glavni parametri i ono što je u naprednim promenjeno.
   const main = given.filter(

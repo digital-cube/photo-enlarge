@@ -90,24 +90,229 @@ h2 {
   white-space: nowrap;
 }
 
-.viewer {
+/* Poređenje: izbor slika, prikaz, pa zum i lupa. */
+.compare {
   display: flex;
   flex-direction: column;
   flex: none;
-  align-items: center;
-  gap: 8px;
-  height: calc(100vh - 280px);
-  min-height: 320px;
-  padding: 12px;
-  background: var(--muted);
+  height: calc(100vh - 230px);
+  min-height: 420px;
+  border-block: 1px solid var(--border);
 }
 
-.viewer img {
+.compare-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 44px;
+  padding: 6px 16px;
+}
+
+.compare-side {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.compare-side:last-child {
+  flex-direction: row-reverse;
+}
+
+.compare-side select {
   flex: 1;
   min-width: 0;
-  max-width: 100%;
+}
+
+.compare-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  user-select: none;
+}
+
+.compare-button:active,
+.compare-button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.compare-button kbd {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.zoom-now {
+  min-width: 44px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.compare-bar input[type="range"] {
+  width: 90px;
+  accent-color: var(--primary);
+}
+
+.stage {
+  position: relative;
+  flex: 1;
   min-height: 0;
-  object-fit: contain;
+  overflow: hidden;
+  background: var(--muted);
+  touch-action: none;
+  user-select: none;
+}
+
+.stage[data-movable="true"] {
+  cursor: grab;
+}
+
+.stage[data-movable="true"]:active {
+  cursor: grabbing;
+}
+
+.stage[data-loupe="true"] {
+  cursor: crosshair;
+}
+
+.stage > canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+.compare-label {
+  display: flex;
+  position: absolute;
+  top: 8px;
+  gap: 8px;
+  max-width: calc(50% - 32px);
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+.compare-label[data-side="left"] {
+  left: 8px;
+}
+
+.compare-label[data-side="right"] {
+  right: 8px;
+}
+
+.compare-label > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-loading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hvata se šira traka od linije koja se vidi. */
+.divider {
+  display: grid;
+  position: absolute;
+  inset: 0 auto 0 -12px;
+  place-items: center;
+  width: 24px;
+  outline: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.divider::before {
+  position: absolute;
+  width: 2px;
+  height: 100%;
+  background: #fff;
+  box-shadow: 0 0 3px rgb(0 0 0 / 70%);
+  content: "";
+}
+
+.divider[data-hidden="true"] {
+  visibility: hidden;
+}
+
+.divider-grip {
+  display: grid;
+  z-index: 1;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px rgb(0 0 0 / 50%);
+  color: #222;
+}
+
+.divider:focus-visible .divider-grip {
+  box-shadow: 0 0 0 3px var(--primary);
+}
+
+.loupe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #222;
+  box-shadow:
+    0 0 0 1px #fff,
+    0 4px 16px rgb(0 0 0 / 50%);
+  color: #fff;
+  pointer-events: none;
+}
+
+.loupe[data-pinned="true"] {
+  box-shadow:
+    0 0 0 2px var(--primary),
+    0 4px 16px rgb(0 0 0 / 50%);
+}
+
+.loupe canvas {
+  display: block;
+}
+
+.loupe p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fff;
+  pointer-events: none;
 }
 
 /* Panel */

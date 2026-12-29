@@ -47,9 +47,11 @@ Sistemski Node se ne menja: `make` komande same uzimaju Node 24 iz [nvm](https:/
 
 ## Interfejs
 
-Adresa `?photo=<id>` otvara ekran fotografije; bez nje je lista. U `web/src/` je po folder za svaku celinu: `photos`, `params`, `presets`, `jobs`.
+Adresa `?photo=<id>` otvara ekran fotografije; bez nje je lista. U `web/src/` je po folder za svaku celinu: `photos`, `compare`, `params`, `presets`, `jobs`.
 
 - **Panel sa parametrima** nastaje iz `GET /enlarge/params`. Nov parametar se dodaje samo u `processor/enlarge/params.py`; kontrolu bira njegov tip, a `advanced` ga sklanja u napredna podešavanja. Servis šemu čita jednom, pa ga posle izmene procesora treba ponovo pokrenuti.
+- **Poređenje** (`compare/`) deli original i obradu, ili dve obrade, klizačem. Tasteri: strelice pomeraju klizač (sa Shift brže), držanje `A` ili `B` prikazuje celu levu ili desnu sliku, `L` uključuje lupu, a klik je zakači. Izbor slika, zum, klizač i lupa su u adresi, pa link otvara isti pogled.
+- **Zum** od 100 % je jedan piksel rezultata na jedan piksel ekrana. Manja slika se razvlači na veličinu veće. Slika se dekodira jednom, u `decode.worker.ts`, a pomeranje samo ponovo crta vidljivi deo; preračunavanje koordinata je u `geometry.ts`.
 - **Tekstovi** su u `web/src/text/sr.ts`. Nov jezik je fajl sa istim ključevima i jedan red u `web/src/text/index.ts`. Naslovi i opisi parametara stižu iz procesora, a nazivi polja iz `collections/<ime>/schema.json`.
 - **Brisanje.** `photos` i `jobs` se kroz `udc/mutate` samo čitaju. Akcije `photos.remove` i `jobs.remove` uz red brišu i fajlove iz vola.
 

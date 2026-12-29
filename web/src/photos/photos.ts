@@ -26,6 +26,9 @@ export const fileUrl = (
 
 export const photoUrl = (photo: Photo) => fileUrl(PHOTO_FILES, photo.file_id);
 
+/** Umanjena slika, najviše 512 piksela po strani; vola je pravi pri prvom zahtevu. */
+export const thumbUrl = (fileUrl: string) => `${fileUrl}/thumb/512?crop=fit`;
+
 export function usePhoto(id: string) {
   const udc = useUdcClient();
   return useQuery({
