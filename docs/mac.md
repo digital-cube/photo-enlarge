@@ -50,10 +50,13 @@ Dok tunel radi, sa servera se ulazi sa `ssh -p 22023 igor@127.0.0.1`.
 
 ## Šta je naučeno o CoreML-u
 
-- **Format mora biti `MLProgram`.** Podrazumevani `NeuralNetwork` računa u manjoj preciznosti i menja sliku: `x4plus` do 39 od 255 nivoa. `MLProgram` odstupa oko 0,01 nivoa, a brži je od procesora više od deset puta.
+- **Format mora biti `MLProgram`.** Podrazumevani `NeuralNetwork` računa u manjoj preciznosti i menja sliku: `x4plus` do 39 od 255 nivoa. `MLProgram` odstupa oko 0,01 nivoa, a brži je od Mac CPU-a pet i više puta.
 - **Veličina pločice mora biti poznata pri učitavanju.** Modeli primaju bilo koju veličinu, pa procesor za CoreML zaključava stranice na `tile`. Sve pločice jedne slike su iste veličine, i na ivici.
 - **CoreML podržava najviše pet dimenzija, a ONNX Runtime mu ne prosleđuje `Gather`.** SwinIR je zato bio iscepkan na 37 delova i jedna pločica je trajala 12,6 s. Konverzija sada pravi istu mrežu bez toga: jedan deo, 0,7 s.
 - **Prva pločica je spora**, jer CoreML tada priprema model. Kod `swinir` učitavanje i priprema traju desetak sekundi po fotografiji.
 - **Memorija GPU-a se ne vidi u `ru_maxrss`**, pa procesor na Mac-u čita `phys_footprint`.
 - **CoreML keš i Python podrazumevano pišu van test foldera** (`~/Library/Caches/python3`, `~/.cache/uv`). `scripts/mac.sh` ih preusmerava u test folder, preko `CFFIXED_USER_HOME` i `UV_*` promenljivih.
+- **CoreML keš raste.** Svako pokretanje doda nov, do 64 MB, i stari ne koristi ponovo; posle ovog testa bilo ga je 2 GB. Sme da se obriše: `rm -rf ~/work/photo-enlarge-test/home`.
+- **Na Mac CPU-u su bolja samo brza jezgra**: 14 niti je sporije od 10, pa `threads = 0` na Mac-u bira broj brzih jezgara.
+- **Prenos kroz tunel je spor** (oko 900 MB slika za nekoliko minuta) i ne treba ga pokretati dok merenje traje.
 - **ONNX Runtime i na Mac-u šalje telemetriju Microsoft-u.** `scripts/mac.sh` je isključuje za sve što pokrene, a procesor to radi i sam.

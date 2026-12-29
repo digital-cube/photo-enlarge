@@ -84,10 +84,14 @@ Ponoviti sa `make bench`: prekinuto merenje se nastavlja, a `uv run python tools
 
 ## Mac GPU naspram servera
 
-ZAKLJUČAK
+**Mac GPU je brži od servera oko 5,7 puta za `general`, oko 8 puta za `x4plus` i oko 5 puta za `swinir`, uz istu sliku.** Mac CPU nije zamena: `general` i `swinir` obrađuje otprilike kao server, a `x4plus` dva do tri puta sporije.
+
+- I kad server radi više fotografija istovremeno (najbolji raspored iz prve tabele), jedan proces na Mac GPU-u daje veći protok: oko 3 puta za `general` i `swinir`, oko 6 puta za `x4plus`.
+- Drugi proces na GPU-u se ne isplati za `x4plus` i `swinir` (4–8% više), a memorija se udvostruči. Za `general` donosi oko 30%.
+- `swinir` na GPU-u traži oko 6 GB, tri puta više nego na procesoru.
 
 - Vreme je od pokretanja komande do gotovog PNG-a, za jednu po jednu fotografiju, i uključuje učitavanje modela. Server radi sa 16 niti, a Mac CPU sa 10 (samo brza jezgra; sa svih 14 je sporiji).
-- Na serveru su tokom merenja radili i drugi korisnici, a na Mac-u samo uobičajeni programi (Chrome, poruke). Opterećenje Mac CPU merenja uključuje i merenje neposredno pre njega.
+- Na serveru su tokom merenja radili i drugi korisnici, a na Mac-u samo uobičajeni programi (Chrome, poruke). Pre GPU merenja opterećenje Mac-a je bilo oko 2; veće vrednosti su iz Mac CPU merenja i potiču od merenja neposredno pre njih.
 - Mac CPU između ponovljenih merenja varira i za trećinu, pa je ta kolona samo okvirna. GPU merenja nisu ponavljana.
 - Memorija na Mac-u je `phys_footprint`, koji broji i memoriju GPU-a; na serveru je to najveći RSS.
 - Dozvoljena razlika u slici je 2 od 255 nivoa. Mreža na GPU-u odstupa oko 0,01 nivoa, što se vidi samo kad vrednost padne tik uz granicu zaokruživanja i pređe na susedni nivo; još jedan nivo je ostavljen za izoštravanje. Pogrešan CoreML format odstupa i 39 nivoa, pa ga ova granica sigurno hvata.
@@ -95,5 +99,51 @@ ZAKLJUČAK
 Ponoviti postupkom iz [mac.md](mac.md). Tabele ispod upisuje `make mac-fetch`.
 
 <!-- mac:početak -->
+
+29.12.2026, MacBook Pro M3 Max (14 jezgara, GPU 30 jezgara, 36 GB). Opterećenje Mac-a pre pojedinih merenja: 2–28 na 14 jezgara; servera: 15–60 na 64.
+
+### Cele fotografije: vreme (s)
+
+| Model   | Fotografija                  | Server | Mac CPU | Mac GPU | GPU prema serveru | GPU prema Mac CPU-u |
+| ------- | ---------------------------- | -----: | ------: | ------: | ----------------: | ------------------: |
+| general | graffiti-painter-1016x1206   |   11,1 |    10,5 |     1,9 |              5,8× |                5,5× |
+| general | graffiti-weathered-1124x1396 |   13,2 |    12,4 |     2,4 |              5,6× |                5,2× |
+| x4plus  | graffiti-painter-1016x1206   |   94,0 |   183,3 |    10,9 |              8,6× |               16,8× |
+| x4plus  | graffiti-weathered-1124x1396 |  100,2 |   308,7 |    12,7 |              7,9× |               24,2× |
+| swinir  | graffiti-painter-1016x1206   |  170,6 |   164,2 |    32,0 |              5,3× |                5,1× |
+| swinir  | graffiti-weathered-1124x1396 |  188,9 |   196,8 |    36,6 |              5,2× |                5,4× |
+
+### Cele fotografije: najveća memorija (MB)
+
+| Model   | Fotografija                  | Server | Mac CPU | Mac GPU |
+| ------- | ---------------------------- | -----: | ------: | ------: |
+| general | graffiti-painter-1016x1206   |    313 |     293 |     419 |
+| general | graffiti-weathered-1124x1396 |    351 |     315 |     427 |
+| x4plus  | graffiti-painter-1016x1206   |   2108 |    1819 |    1573 |
+| x4plus  | graffiti-weathered-1124x1396 |   2113 |    1836 |    1584 |
+| swinir  | graffiti-painter-1016x1206   |   2054 |    1783 |    6047 |
+| swinir  | graffiti-weathered-1124x1396 |   2058 |    1822 |    6089 |
+
+### Mac GPU: jedan ili dva procesa istovremeno (fotografija 1016×1206)
+
+| Model   | Procesa | Fotografija na sat | Memorija po procesu (MB) |
+| ------- | ------: | -----------------: | -----------------------: |
+| general |       1 |               4169 |                      418 |
+| general |       2 |               5377 |                      431 |
+| x4plus  |       1 |                396 |                     1633 |
+| x4plus  |       2 |                427 |                     1587 |
+| swinir  |       1 |                178 |                     5976 |
+| swinir  |       2 |                185 |                     6027 |
+
+### Da li Mac daje istu sliku kao server
+
+| Model   | Fotografija                  | Mac GPU: najveća razlika | različitih vrednosti | Mac CPU: najveća razlika |
+| ------- | ---------------------------- | -----------------------: | -------------------: | -----------------------: |
+| general | graffiti-painter-1016x1206   |                        1 |               0,002% |                        1 |
+| general | graffiti-weathered-1124x1396 |                        1 |               0,002% |                        1 |
+| x4plus  | graffiti-painter-1016x1206   |                        1 |               0,016% |                        1 |
+| x4plus  | graffiti-weathered-1124x1396 |                        1 |               0,016% |                        1 |
+| swinir  | graffiti-painter-1016x1206   |                        1 |               0,004% |                        1 |
+| swinir  | graffiti-weathered-1124x1396 |                        1 |               0,006% |                        1 |
 
 <!-- mac:kraj -->
