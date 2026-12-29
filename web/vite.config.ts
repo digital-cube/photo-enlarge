@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: {
         "/udc": target,
+        "/enlarge": target,
         "/vola": { target, ws: true },
         "/memento": { target, ws: true },
       },

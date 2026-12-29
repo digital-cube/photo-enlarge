@@ -17,10 +17,20 @@
       "required": true,
       "description": "Parametri obrade, kopija u trenutku pokretanja"
     },
+    "preset": {
+      "type": "string",
+      "label": "Podešavanje",
+      "description": "Naziv sačuvanog podešavanja iz kog su uzeti parametri"
+    },
+    "batch_id": {
+      "type": "string",
+      "label": "Grupa",
+      "description": "Oznaka grupe; prazna za pojedinačan posao"
+    },
     "status": {
       "type": "string",
       "label": "Status",
-      "description": "queued, running, done, failed ili cancelled"
+      "description": "queued, running, done, failed ili canceled"
     },
     "progress": {
       "type": "integer",
@@ -29,10 +39,20 @@
       "max": 100,
       "description": "Napredak u procentima"
     },
+    "phase": {
+      "type": "string",
+      "label": "Faza",
+      "description": "Šta procesor radi: load, upscale ili encode"
+    },
     "created_at": {
       "type": "datetime",
       "label": "Napravljeno",
       "description": "Vreme pravljenja; upisuje baza"
+    },
+    "queued_at": {
+      "type": "datetime",
+      "label": "U redu od",
+      "description": "Kada je poslednji put stavljen u red"
     },
     "started_at": {
       "type": "datetime",
@@ -44,15 +64,45 @@
       "label": "Kraj",
       "description": "Kraj obrade"
     },
+    "wait_seconds": {
+      "type": "decimal",
+      "label": "Čekanje (s)",
+      "description": "Od stavljanja u red do početka obrade; računa baza"
+    },
+    "duration_seconds": {
+      "type": "decimal",
+      "label": "Trajanje (s)",
+      "description": "Od početka do kraja obrade; računa baza"
+    },
     "error": {
       "type": "text",
       "label": "Greška",
       "description": "Poruka greške"
     },
+    "attempt": {
+      "type": "integer",
+      "label": "Pokušaj",
+      "description": "Koliko puta je obrada pokrenuta"
+    },
     "result_file_id": {
       "type": "string",
       "label": "Rezultat",
-      "description": "ID rezultata u vola"
+      "description": "ID rezultata u vola; instanca je „results” sa ID-jem fotografije"
+    },
+    "result_width": {
+      "type": "integer",
+      "label": "Širina rezultata",
+      "description": "Širina rezultata u pikselima"
+    },
+    "result_height": {
+      "type": "integer",
+      "label": "Visina rezultata",
+      "description": "Visina rezultata u pikselima"
+    },
+    "result_size_bytes": {
+      "type": "integer",
+      "label": "Veličina rezultata",
+      "description": "Veličina rezultata u bajtovima"
     }
   }
 }

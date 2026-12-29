@@ -1,6 +1,6 @@
 # processor
 
-Program koji uvećava jednu fotografiju modelom za super-rezoluciju: Python 3.12 i ONNX Runtime, bez veze sa servisom. Servis će ga pokretati kao zaseban proces.
+Program koji uvećava jednu fotografiju modelom za super-rezoluciju: Python 3.12 i ONNX Runtime, bez veze sa servisom. Servis ga pokreće kao zaseban proces (`server/src/jobs/processor.ts`).
 
 ```bash
 make models     # iz korena: preuzmi modele (samo prvi put)

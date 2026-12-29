@@ -4,22 +4,33 @@ import fastifyWebsocket from "@fastify/websocket";
 import * as memento from "@jsmemento/server";
 import { UdcError } from "@jsudc/core";
 import { createChangeFeed, createDispatcher, loadRegistry, udcPlugin } from "@jsudc/server";
-import { connect, makeSource } from "@jsudc/server/postgres";
+import { connect, makeSource, PostgresTableSource } from "@jsudc/server/postgres";
 import * as vola from "@vol-a/server";
 import { eq } from "drizzle-orm";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import sharp from "sharp";
-import { addPhoto, PHOTO_FILES } from "./actions.ts";
+import { addPhoto, PARAMS_ROUTE, PHOTO_FILES } from "./actions.ts";
+import { Activity } from "./activity.ts";
 import { runAllMigrations } from "./db/migrate.ts";
 import { photos } from "./db/schema.ts";
+import { Files } from "./files.ts";
+import { registerJobActions } from "./jobs/actions.ts";
+import type { Limits } from "./jobs/limits.ts";
+import { type Command, describeProcessor, type ProcessorSchema } from "./jobs/processor.ts";
+import { JobQueue } from "./jobs/queue.ts";
 import { issueServerKey } from "./vola-key.ts";
 
+/** Rezultat 8× ume da pređe podrazumevanih 512 MB iz vola. */
+const MAX_FILE_BYTES = 4 * 1024 ** 3;
 const COLLECTIONS = fileURLToPath(new URL("../../collections", import.meta.url));
 
 export interface AppOptions {
   databaseUrl: string;
   /** Folder u kome vola čuva fajlove. */
   storagePath: string;
+  /** Kako se pokreće program `enlarge`. */
+  processor: Command;
+  limits: Limits;
   logger?: FastifyServerOptions["logger"];
 }
 
@@ -35,6 +46,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const app = Fastify({ logger: options.logger ?? false });
   app.addHook("onClose", async () => {
+    await queue.close(); // obrade upisuju u bazu, pa se gase pre nje
     await Promise.all([close(), volaDb.close(), mementoDb.close()]);
   });
 
@@ -49,16 +61,19 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     },
   });
 
-  // Alat je interni i nema prijavu: pregledač ne zna za vola ključ, servis ga dodaje umesto
-  // njega. Zahtevi sa drugih sajtova ga ne dobijaju.
-  const volaKey = await issueServerKey(volaDb.db);
+  const bus = new memento.LocalBus();
+  const activity = await Activity.open(mementoDb.db, bus, app.log);
+
+  // Alat je interni i nema prijavu: pregledač ne zna za vola i memento ključ, servis ih dodaje
+  // umesto njega. Zahtevi sa drugih sajtova ih ne dobijaju. Memento ključ samo čita.
+  const keys = {
+    "/vola/": await issueServerKey(volaDb.db),
+    "/memento/": await activity.issueReadKey(),
+  };
   app.addHook("onRequest", async (request) => {
-    if (
-      request.url.startsWith("/vola/") &&
-      !request.headers.authorization &&
-      request.headers["sec-fetch-site"] !== "cross-site"
-    ) {
-      request.headers["x-api-key"] ??= volaKey;
+    if (request.headers.authorization || request.headers["sec-fetch-site"] === "cross-site") return;
+    for (const [prefix, key] of Object.entries(keys)) {
+      if (request.url.startsWith(prefix)) request.headers["x-api-key"] ??= key;
     }
   });
   await app.register(vola.volaPlugin, {
@@ -72,23 +87,59 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       VOLA_KEY_FILE: resolve(storagePath, "../vola.key"),
       VOLA_PEPPER_FILE: resolve(storagePath, "../vola.pepper"),
       VOLA_RECORD_CANDIDATES: "false",
+      VOLA_MAX_UPLOAD_BYTES: String(MAX_FILE_BYTES),
     }),
   });
 
-  const bus = new memento.LocalBus();
   await app.register(memento.mementoPlugin, {
     prefix: "/memento",
     db: mementoDb.db,
     publisher: bus,
     stream: { feed: bus },
+    renderer: activity.renderer,
     defaultLocale: "sr",
   });
 
   const registry = loadRegistry(COLLECTIONS, (asset, reg) =>
-    makeSource(asset, { db, registry: reg }),
+    asset.name === "jobs"
+      ? new PostgresTableSource({
+          db,
+          schema: asset.schema,
+          table: "jobs",
+          idType: "text",
+          versionColumn: "row_version",
+          readOnly: true, // stanje posla menja samo red poslova, preko akcija jobs.*
+          fields: {
+            wait_seconds: { sql: "extract(epoch from started_at - queued_at)::float8" },
+            duration_seconds: { sql: "extract(epoch from finished_at - started_at)::float8" },
+            result_size_bytes: { sql: "result_size_bytes::float8" },
+          },
+        })
+      : makeSource(asset, { db, registry: reg }),
   );
   const changes = createChangeFeed();
   const dispatcher = createDispatcher(registry, { log: app.log, changes });
+
+  const queue = new JobQueue({
+    db,
+    files: new Files(app),
+    activity,
+    changes,
+    log: app.log,
+    command: options.processor,
+    limits: options.limits,
+    workDir: resolve(storagePath, "../work"),
+  });
+  let schema: Promise<ProcessorSchema> | undefined;
+  const processorSchema = () => {
+    schema ??= describeProcessor(options.processor).catch((error) => {
+      schema = undefined; // greška se ne pamti: sledeći zahtev pokušava ponovo
+      throw error;
+    });
+    return schema;
+  };
+  registerJobActions(dispatcher, { db, queue, schema: processorSchema });
+  app.get(PARAMS_ROUTE, processorSchema);
 
   dispatcher.register(addPhoto, async ({ file_id }) => {
     const base = `/vola/files/${PHOTO_FILES.instanceType}/${PHOTO_FILES.instanceId}/${file_id}`;
@@ -114,10 +165,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         size_bytes: file.rawPayload.length,
       })
       .onConflictDoNothing({ target: photos.file_id })
-      .returning({ id: photos.id });
+      .returning();
     if (created) {
       changes.notify("photos", { op: "insert", ids: [created.id] });
-      return created;
+      const { name, width, height, format } = created;
+      await activity.record("PHOTO_UPLOADED", created.id, { name, width, height, format, file_id });
+      return { id: created.id };
     }
     const [existing] = await db
       .select({ id: photos.id })
@@ -128,5 +181,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   await app.register(udcPlugin, { dispatcher, registry, swagger: false });
+
+  await queue.recover();
+  // Prvi poslovi zovu vola rute, koje rade tek kad je servis spreman.
+  app.addHook("onReady", async () => queue.wake());
   return app;
 }

@@ -31,10 +31,14 @@ db-up: env ## Podigni PostgreSQL i sačekaj da bude spreman
 db-down: env ## Zaustavi PostgreSQL (podaci ostaju)
 	@$(COMPOSE) down >/dev/null 2>&1 && echo "Baza je zaustavljena"
 
-run: install db-up ## Servis + web
+processor/.venv/bin/enlarge: processor/pyproject.toml processor/uv.lock
+	@cd processor && uv sync --frozen --quiet
+	@touch $@
+
+run: install db-up models processor/.venv/bin/enlarge ## Servis + web
 	@$(NODE) scripts/dev.sh
 
-test: install db-up models ## Testovi
+test: install db-up models processor/.venv/bin/enlarge ## Testovi
 	@$(NODE) npm test -w server
 	@$(PY) pytest -q
 

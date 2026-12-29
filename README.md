@@ -1,6 +1,6 @@
 # photo-enlarge
 
-Interni alat za uvećanje fotografija sa web interfejsom. Za sada postoje kostur (servis, baza, kolekcije i ekran sa fotografijama) i procesor koji uvećava fotografiju iz komandne linije. Servis ga još ne poziva.
+Interni alat za uvećanje fotografija sa web interfejsom. Servis prima zahteve za uvećanje, drži ih u redu i pokreće više obrada istovremeno. Interfejs za sada ima samo ekran sa fotografijama; uvećanje se pokreće preko API-ja.
 
 ## Pokretanje
 
@@ -41,5 +41,29 @@ Sistemski Node se ne menja: `make` komande same uzimaju Node 24 iz [nvm](https:/
 - **Baza.** Sva tri dela koriste jednu PostgreSQL bazu. Servis pri startu primenjuje migracije, a svaki deo ima svoju tabelu migracija (razlog je u `server/src/db/migrate.ts`).
 - **Izmena tabele.** Promeniti `server/src/db/schema.ts` i `collections/<ime>/schema.json`, pa u `server/` pokrenuti `npm run db:generate`.
 - **Dodavanje fotografije.** Pregledač šalje fajl u vola, pa zove `POST /udc/photos.add` sa ID-jem fajla. Servis iz slike čita dimenzije i format i upisuje red u `photos`.
+- **Događaji.** Istorija fotografije je u memento: `GET /memento/entities/photo/<id>/events?locale=sr`. Rečenice su u `server/templates/`.
 - **Pristup.** Prijave nema, pa servis sluša samo na `127.0.0.1`. Ko može da mu pristupi, može da čita i menja sve.
-- **Jedan servis po bazi.** Novi start povlači vola ključ prethodnog.
+- **Jedan servis po bazi.** Novi start povlači vola i memento ključ prethodnog i vraća u red poslove koji su bili u obradi.
+
+## Obrada
+
+Red je tabela `jobs`; `server/src/jobs/queue.ts` uzima poslove redom i za svaki pokreće `enlarge`. U `.env` se podešavaju `ENLARGE_CONCURRENCY` (obrada istovremeno) i `ENLARGE_THREADS_PER_JOB` (niti po obradi). Kad nisu zadati, obrada dobija 8 niti, a istovremeno ih radi koliko staje u broj jezgara. Parametar `threads` na samom poslu ima prednost.
+
+| Poziv                         | Sadržaj                                     | Odgovor                                 |
+| ----------------------------- | ------------------------------------------- | --------------------------------------- |
+| `GET /enlarge/params`         |                                             | modeli i šema parametara iz procesora   |
+| `POST /udc/jobs.create`       | `photo_id`, `params` ili `preset`           | `id`                                    |
+| `POST /udc/jobs.create_batch` | `photo_ids` (do 500), `params` ili `preset` | `batch_id`, `ids`                       |
+| `POST /udc/jobs.cancel`       | `id`                                        |                                         |
+| `POST /udc/jobs.cancel_batch` | `batch_id`                                  | `canceled`: koliko ih je otkazano       |
+| `POST /udc/jobs.retry`        | `id` neuspelog ili otkazanog posla          |                                         |
+| `POST /udc/jobs.batch`        | `batch_id`                                  | broj poslova po stanju, ukupan napredak |
+| `POST /udc/read`              | `collection: "jobs"`, `id`                  | jedan posao                             |
+| `GET /udc/changes`            | `?collections=jobs`                         | SSE tok: ID-jevi promenjenih poslova    |
+
+- Tipovi zahteva i odgovora su u `server/src/actions.ts`, koji koristi i web aplikacija.
+- `preset` je naziv iz kolekcije `presets`. Šta nije zadato dobija podrazumevanu vrednost, i sve vrednosti ostaju upisane na poslu.
+- Vrednosti parametara proverava procesor. Loš parametar zato ne odbija zahtev, nego daje posao u stanju `failed` sa porukom.
+- Tok šalje samo ID-jeve; klijent zatim čita posao. Kad promena ima mnogo, ID-jevi izostaju i treba osvežiti sve što je na ekranu. `UdcDataView` to radi sam.
+- Rezultat je u vola: instanca `results`, sa ID-jem fotografije, i fajl `result_file_id`.
+- Privremeni fajlovi su u folderu `work` pored `STORAGE_PATH`. Servis ga prazni pri startu.

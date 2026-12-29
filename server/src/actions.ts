@@ -15,3 +15,82 @@ export const addPhoto = defineHostAction({
   request: z.object({ file_id: z.uuid() }),
   response: z.object({ id: z.string() }),
 });
+
+/** Rezultati jedne fotografije su u zasebnoj vola instanci, sa ID-jem fotografije. */
+export const resultFiles = (photoId: string) => ({ instanceType: "results", instanceId: photoId });
+
+/** `GET`: modeli i šema parametara, tačno kako ih daje `enlarge describe`. */
+export const PARAMS_ROUTE = "/enlarge/params";
+
+/**
+ * Parametri obrade: ili `params`, ili naziv sačuvanog podešavanja. Šta nije zadato dobija
+ * podrazumevanu vrednost. Vrednosti proverava procesor, pa loš parametar daje neuspeo posao.
+ */
+const settings = {
+  params: z.record(z.string(), z.unknown()).optional(),
+  preset: z.string().min(1).optional(),
+};
+const oneSource = (value: { params?: unknown; preset?: unknown }) =>
+  value.params === undefined || value.preset === undefined;
+const ONE_SOURCE = "zadati ili params ili preset, ne oba";
+
+export const createJob = defineHostAction({
+  name: "jobs.create",
+  request: z.object({ photo_id: z.string(), ...settings }).refine(oneSource, ONE_SOURCE),
+  response: z.object({ id: z.string() }),
+});
+
+/** Po jedan posao za svaku fotografiju, sa istim parametrima i zajedničkom oznakom grupe. */
+export const createBatch = defineHostAction({
+  name: "jobs.create_batch",
+  request: z
+    .object({ photo_ids: z.array(z.string()).min(1).max(500), ...settings })
+    .refine(oneSource, ONE_SOURCE)
+    .refine(({ photo_ids }) => new Set(photo_ids).size === photo_ids.length, {
+      message: "ista fotografija je navedena više puta",
+    }),
+  response: z.object({ batch_id: z.string(), ids: z.array(z.string()) }),
+});
+
+/** Otkazuje posao koji čeka ili radi. */
+export const cancelJob = defineHostAction({
+  name: "jobs.cancel",
+  request: z.object({ id: z.string() }),
+  response: z.object({}),
+});
+
+/** Otkazuje sve što u grupi čeka ili radi; vraća koliko je poslova otkazano. */
+export const cancelBatch = defineHostAction({
+  name: "jobs.cancel_batch",
+  request: z.object({ batch_id: z.string() }),
+  response: z.object({ canceled: z.number().int() }),
+});
+
+/** Vraća neuspeo ili otkazan posao na kraj reda. */
+export const retryJob = defineHostAction({
+  name: "jobs.retry",
+  request: z.object({ id: z.string() }),
+  response: z.object({}),
+});
+
+/** Zbirno stanje grupe. Pojedinačne poslove daje `list` nad `jobs`, uz filter po `batch_id`. */
+export const batchStatus = defineHostAction({
+  name: "jobs.batch",
+  request: z.object({ batch_id: z.string() }),
+  response: z.object({
+    total: z.number().int(),
+    counts: z.object({
+      queued: z.number().int(),
+      running: z.number().int(),
+      done: z.number().int(),
+      failed: z.number().int(),
+      canceled: z.number().int(),
+    }),
+    /** Prosek po poslovima, 0–100; neuspeli i otkazani se računaju kao završeni. */
+    progress: z.number(),
+    created_at: z.iso.datetime(),
+    started_at: z.iso.datetime().nullable(),
+    /** `null` dok bar jedan posao čeka ili radi. */
+    finished_at: z.iso.datetime().nullable(),
+  }),
+});

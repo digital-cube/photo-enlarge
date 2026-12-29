@@ -4,11 +4,14 @@ columns:
   - { field: photo_id, width: 240 }
   - { field: status, width: 110 }
   - { field: progress, width: 110, align: right }
-  - { field: created_at, width: 180 }
-  - { field: started_at, width: 180 }
-  - { field: finished_at, width: 180 }
+  - { field: phase, width: 100 }
+  - { field: queued_at, width: 180 }
+  - { field: wait_seconds, width: 120, align: right }
+  - { field: duration_seconds, width: 120, align: right }
   - { field: error, width: 240 }
+  - { field: preset, width: 160 }
   - { field: params, width: 240 }
+  - { field: batch_id, width: 240 }
   - { field: result_file_id, width: 240 }
 default_sort:
   - { field: created_at, dir: desc }
