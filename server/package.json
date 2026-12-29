@@ -1,0 +1,33 @@
+{
+  "name": "@photo-enlarge/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./actions": "./src/actions.ts"
+  },
+  "scripts": {
+    "dev": "node --env-file=../.env --watch src/main.ts",
+    "start": "node --env-file=../.env src/main.ts",
+    "test": "node --env-file=../.env --test 'test/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@fastify/websocket": "^11.3.8",
+    "@jsmemento/server": "^1.5.0",
+    "@jsudc/core": "^0.25.0",
+    "@jsudc/server": "^0.25.0",
+    "@vol-a/core": "^1.6.0",
+    "@vol-a/server": "^1.6.0",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "version": "v1",
+  "fields": {
+    "name": {
+      "type": "string",
+      "label": "Naziv",
+      "required": true,
+      "description": "Naziv podešavanja"
+    },
+    "params": {
+      "type": "json",
+      "label": "Parametri",
+      "required": true,
+      "description": "Parametri obrade"
+    },
+    "created_at": {
+      "type": "datetime",
+      "label": "Napravljeno",
+      "description": "Vreme pravljenja; upisuje baza"
+    }
+  }
+}

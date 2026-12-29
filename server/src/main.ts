@@ -1,0 +1,22 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildApp } from "./app.ts";
+
+const {
+  DATABASE_URL,
+  HOST = "127.0.0.1",
+  PORT = "4310",
+  STORAGE_PATH = "var/storage",
+} = process.env;
+if (!DATABASE_URL) throw new Error("DATABASE_URL nije postavljen: pokrenuti `make env`");
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const app = await buildApp({
+  databaseUrl: DATABASE_URL,
+  storagePath: resolve(root, STORAGE_PATH),
+  logger: { level: process.env.LOG_LEVEL ?? "info" },
+});
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => void app.close().then(() => process.exit(0)));
+}
+await app.listen({ host: HOST, port: Number(PORT) });

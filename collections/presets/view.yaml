@@ -1,0 +1,10 @@
+default_renderer: table
+available_renderers: [table]
+columns:
+  - { field: name, width: 240 }
+  - { field: params, width: fill }
+  - { field: created_at, width: 180 }
+search:
+  fields: [name]
+default_sort:
+  - { field: name, dir: asc }

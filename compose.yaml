@@ -1,0 +1,15 @@
+# Baza za ceo projekat: jsudc, vola i memento dele jednu PostgreSQL bazu.
+# Vrednosti dolaze iz .env (pravi ga scripts/init-env.sh).
+services:
+  postgres:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_USER: photo_enlarge
+      POSTGRES_DB: photo_enlarge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${DB_PORT}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+volumes:
+  pgdata:

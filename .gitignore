@@ -1,0 +1,8 @@
+node_modules/
+dist/
+var/
+.env
+*.log
+*.tsbuildinfo
+__pycache__/
+.venv/

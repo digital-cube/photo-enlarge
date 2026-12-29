@@ -1,0 +1,52 @@
+{
+  "version": "v1",
+  "fields": {
+    "name": {
+      "type": "string",
+      "label": "Naziv",
+      "required": true,
+      "description": "Naziv fotografije"
+    },
+    "file_id": {
+      "type": "string",
+      "required": true,
+      "description": "ID fajla u vola"
+    },
+    "width": {
+      "type": "integer",
+      "label": "Širina",
+      "required": true,
+      "min": 1,
+      "description": "Širina u pikselima"
+    },
+    "height": {
+      "type": "integer",
+      "label": "Visina",
+      "required": true,
+      "min": 1,
+      "description": "Visina u pikselima"
+    },
+    "format": {
+      "type": "string",
+      "label": "Format",
+      "required": true,
+      "description": "Format slike: webp, jpeg, png…"
+    },
+    "size_bytes": {
+      "type": "integer",
+      "label": "Veličina",
+      "required": true,
+      "min": 0,
+      "description": "Veličina fajla u bajtovima"
+    },
+    "created_at": {
+      "type": "datetime",
+      "label": "Dodato",
+      "description": "Vreme dodavanja; upisuje baza"
+    },
+    "thumb_url": {
+      "type": "string",
+      "description": "Putanja sličice; računa je baza iz file_id"
+    }
+  }
+}

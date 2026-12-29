@@ -1,0 +1,5 @@
+kind: postgres_table
+options:
+  table: presets
+  id_type: text
+  version_column: row_version

@@ -1,0 +1,20 @@
+default_renderer: cards
+available_renderers: [cards, table]
+columns_mode: listed
+columns:
+  - { field: name, width: fill, min_width: 200 }
+  - { field: width, width: 100, align: right }
+  - { field: height, width: 100, align: right }
+  - { field: format, width: 100 }
+  - { field: size_bytes, width: 120, align: right, render: bytes }
+  - { field: created_at, width: 180 }
+card_options:
+  title_field: name
+  image_field: thumb_url
+  image_style: cover
+  size: large
+  meta_fields: [width, height, format, size_bytes, created_at]
+search:
+  fields: [name]
+default_sort:
+  - { field: created_at, dir: desc }

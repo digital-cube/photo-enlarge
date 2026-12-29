@@ -1,0 +1,58 @@
+{
+  "version": "v1",
+  "fields": {
+    "photo_id": {
+      "type": "lookup",
+      "label": "Fotografija",
+      "required": true,
+      "lookup": {
+        "collection": "photos",
+        "label_field": "name"
+      },
+      "description": "Fotografija koja se obrađuje"
+    },
+    "params": {
+      "type": "json",
+      "label": "Parametri",
+      "required": true,
+      "description": "Parametri obrade, kopija u trenutku pokretanja"
+    },
+    "status": {
+      "type": "string",
+      "label": "Status",
+      "description": "queued, running, done, failed ili cancelled"
+    },
+    "progress": {
+      "type": "integer",
+      "label": "Napredak",
+      "min": 0,
+      "max": 100,
+      "description": "Napredak u procentima"
+    },
+    "created_at": {
+      "type": "datetime",
+      "label": "Napravljeno",
+      "description": "Vreme pravljenja; upisuje baza"
+    },
+    "started_at": {
+      "type": "datetime",
+      "label": "Početak",
+      "description": "Početak obrade"
+    },
+    "finished_at": {
+      "type": "datetime",
+      "label": "Kraj",
+      "description": "Kraj obrade"
+    },
+    "error": {
+      "type": "text",
+      "label": "Greška",
+      "description": "Poruka greške"
+    },
+    "result_file_id": {
+      "type": "string",
+      "label": "Rezultat",
+      "description": "ID rezultata u vola"
+    }
+  }
+}
