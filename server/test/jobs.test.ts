@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { UdcClient } from "@jsudc/core/client";
 import sharp from "sharp";
 import { resultFiles } from "../src/actions.ts";
-import { createSandbox, FILES, startApp, type TestApp } from "./harness.ts";
+import { createSandbox, FILES, startApp, type TestApp, until } from "./harness.ts";
 
 let sandbox: Awaited<ReturnType<typeof createSandbox>>;
 let app: TestApp;
@@ -19,14 +18,6 @@ const create = (params: object, photo = photoIds[0]) =>
 const read = async (id: string) => (await app.call("read", { collection: "jobs", id })).row;
 const batch = (batch_id: string) => app.call("jobs.batch", { batch_id });
 
-/** Čeka da `check` vrati nešto; pada posle 15 s, da greška ne zaglavi ceo test. */
-async function until<T>(check: () => Promise<T | false | undefined>, what: string): Promise<T> {
-  for (const deadline = Date.now() + 15_000; Date.now() < deadline; await sleep(20)) {
-    const value = await check();
-    if (value) return value;
-  }
-  throw new Error(`nije dočekano: ${what}`);
-}
 const reach = (id: string, status: string) =>
   until(async () => {
     const job = await read(id);

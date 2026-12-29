@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { addPhoto, PHOTO_FILES } from "../src/actions.ts";
@@ -38,6 +39,18 @@ export async function createSandbox(database: string) {
     } satisfies AppOptions,
     remove: () => rm(root, { recursive: true, force: true }),
   };
+}
+
+/** Čeka da `check` vrati nešto; pada posle 15 s, da greška ne zaglavi ceo test. */
+export async function until<T>(
+  check: () => Promise<T | false | undefined>,
+  what: string,
+): Promise<T> {
+  for (const deadline = Date.now() + 15_000; Date.now() < deadline; await sleep(20)) {
+    const value = await check();
+    if (value) return value;
+  }
+  throw new Error(`nije dočekano: ${what}`);
 }
 
 export type TestApp = Awaited<ReturnType<typeof startApp>>;

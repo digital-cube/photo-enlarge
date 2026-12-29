@@ -15,6 +15,7 @@ import { runAllMigrations } from "./db/migrate.ts";
 import { photos } from "./db/schema.ts";
 import { Files } from "./files.ts";
 import { registerJobActions } from "./jobs/actions.ts";
+import { registerArchive } from "./jobs/archive.ts";
 import type { Limits } from "./jobs/limits.ts";
 import { type Command, describeProcessor, type ProcessorSchema } from "./jobs/processor.ts";
 import { JobQueue } from "./jobs/queue.ts";
@@ -120,9 +121,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const changes = createChangeFeed();
   const dispatcher = createDispatcher(registry, { log: app.log, changes });
 
+  const files = new Files(app);
   const queue = new JobQueue({
     db,
-    files: new Files(app),
+    files,
     activity,
     changes,
     log: app.log,
@@ -138,7 +140,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     });
     return schema;
   };
-  registerJobActions(dispatcher, { db, queue, schema: processorSchema });
+  const { concurrency } = options.limits;
+  registerJobActions(dispatcher, { db, queue, concurrency, schema: processorSchema });
+  registerArchive(app, dispatcher, { db, files });
   app.get(PARAMS_ROUTE, processorSchema);
 
   dispatcher.register(addPhoto, async ({ file_id }) => {
@@ -148,13 +152,17 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (info.statusCode !== 200 || file.statusCode !== 200) {
       throw new Error(`vola: ${info.statusCode} / ${file.statusCode} za ${file_id}`);
     }
+    // Odbijen fajl niko više ne bi našao, pa se odmah briše.
+    const refuse = async (reason: string) => {
+      await files.remove(PHOTO_FILES, file_id);
+      return new UdcError("validation_error", reason);
+    };
     const image = await sharp(file.rawPayload)
       .metadata()
-      .catch(() => {
-        throw new UdcError("validation_error", "fajl nije slika koju umemo da pročitamo");
-      });
+      .catch(() => null);
+    if (!image) throw await refuse("fajl nije slika koju umemo da pročitamo");
     if (!PHOTO_FORMATS.some((format) => format === image.format)) {
-      throw new UdcError("validation_error", `format ${image.format} nije podržan`);
+      throw await refuse(`format ${image.format} nije podržan`);
     }
     const [created] = await db
       .insert(photos)

@@ -1,6 +1,6 @@
 import type { Row } from "@jsudc/core";
 import { useUdcAction, useUdcClient } from "@jsudc/react";
-import { PHOTO_FILES, removePhoto } from "@photo-enlarge/server/actions";
+import { archivePhotos, PHOTO_FILES, removePhoto } from "@photo-enlarge/server/actions";
 import { useQuery } from "@tanstack/react-query";
 import { useFailureToast } from "../ui/useFailureToast.ts";
 
@@ -39,6 +39,9 @@ export function usePhoto(id: string) {
     },
   });
 }
+
+/** Priprema ZIP sa poslednjim rezultatima; greške prikazuje traka sa akcijama. */
+export const useArchivePhotos = () => useUdcAction(archivePhotos);
 
 export function useRemovePhoto() {
   return useUdcAction(removePhoto, { invalidates: ["photos"], onError: useFailureToast() });

@@ -7,10 +7,11 @@ import {
   resultFiles,
   retryJob,
 } from "@photo-enlarge/server/actions";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Values } from "../params/schema.ts";
 import { fileUrl } from "../photos/photos.ts";
 import { useFailureToast } from "../ui/useFailureToast.ts";
+import { useNow } from "../ui/useNow.ts";
 
 /** Red kolekcije `jobs` (collections/jobs/schema.json). */
 export interface Job {
@@ -48,7 +49,7 @@ export function usePhotoJobs(photoId: string) {
   return { ...list, jobs };
 }
 
-const toJob = (row: Row) => ({ ...row, id: row.__meta.id }) as unknown as Job;
+export const toJob = (row: Row) => ({ ...row, id: row.__meta.id }) as unknown as Job;
 
 export function useJobActions() {
   const onError = useFailureToast();
@@ -64,13 +65,7 @@ export function useJobActions() {
 /** Sekunde od početka obrade; broji dok je posao u toku. */
 export function useElapsed(job: Job): number | null {
   const running = job.status === "running" && job.started_at !== null;
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [running]);
+  const now = useNow(running);
   if (!running || job.started_at === null) return null;
   return Math.max(0, (now - Date.parse(job.started_at)) / 1000);
 }

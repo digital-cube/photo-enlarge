@@ -6,33 +6,21 @@ import { ArrowLeft, Play, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CompareSlider, type Version } from "../compare/CompareSlider.tsx";
 import { ORIGINAL, readVersions, resolveVersions, withVersions } from "../compare/state.ts";
-import { jobName } from "../jobs/describe.ts";
+import { settingsName } from "../jobs/describe.ts";
 import { JobHistory } from "../jobs/JobHistory.tsx";
 import { JobStatus } from "../jobs/JobStatus.tsx";
 import { type Job, resultUrl, useJobActions, usePhotoJobs } from "../jobs/jobs.ts";
-import { ParamsPanel } from "../params/ParamsPanel.tsx";
-import {
-  complete,
-  outputSize,
-  problemOf,
-  type Schema,
-  useParamsSchema,
-  type Values,
-} from "../params/schema.ts";
-import { Presets } from "../presets/Presets.tsx";
+import { type Settings, SettingsPanel } from "../params/SettingsPanel.tsx";
+import { complete, outputSize, problemOf, type Schema, useParamsSchema } from "../params/schema.ts";
 import { useText } from "../text/index.ts";
 import { type Photo, photoUrl, usePhoto } from "./photos.ts";
 import { RemovePhotoDialog } from "./RemovePhotoDialog.tsx";
 
-/** Sadržaj panela; živi iznad ekrana, pa ostaje isti kad se otvori druga fotografija. */
-export interface Settings {
-  values: Values;
-  presetId: string | null;
-}
-
 interface Props {
   settings: Settings;
   onSettings: (settings: Settings) => void;
+  /** Kuda vodi dugme za povratak. */
+  backLabel: string;
   onClose: () => void;
 }
 
@@ -62,7 +50,7 @@ export function PhotoScreen({ id, ...props }: Props & { id: string }) {
         <Spinner aria-label={t("LOADING")} />
       )}
       <Button onClick={props.onClose}>
-        <ArrowLeft size={16} /> {t("BACK")}
+        <ArrowLeft size={16} /> {props.backLabel}
       </Button>
     </div>
   );
@@ -73,6 +61,7 @@ function Workspace({
   schema,
   settings,
   onSettings,
+  backLabel,
   onClose,
 }: Props & { photo: Photo; schema: Schema }) {
   const { t, number, intlLocale } = useText();
@@ -98,7 +87,9 @@ function Workspace({
     const url = resultUrl(job);
     if (!url || !job.result_width || !job.result_height) return [];
     const size = { width: job.result_width, height: job.result_height };
-    return [{ id: job.id, name: jobName(schema, job, number), url, size, at: job.queued_at }];
+    return [
+      { id: job.id, name: settingsName(schema, job.params, number), url, size, at: job.queued_at },
+    ];
   });
   const asked = readVersions(search);
   const shown = resolveVersions(
@@ -121,7 +112,7 @@ function Workspace({
       <div className="main">
         <header className="photo-head">
           <Button variant="ghost" onClick={onClose}>
-            <ArrowLeft size={16} /> {t("BACK")}
+            <ArrowLeft size={16} /> {backLabel}
           </Button>
           <h1 title={photo.name}>{photo.name}</h1>
           <p className="facts">
@@ -157,62 +148,46 @@ function Workspace({
         )}
       </div>
 
-      <aside className="panel" aria-label={t("PARAMS")}>
-        <div className="panel-scroll">
-          <h2>{t("PARAMS")}</h2>
-          <Presets
-            schema={schema}
-            values={values}
-            selected={settings.presetId}
-            onLoad={(next, presetId) => onSettings({ values: next, presetId })}
+      <SettingsPanel schema={schema} values={values} settings={settings} onSettings={onSettings}>
+        {output ? (
+          <p className="output-size">
+            {t("OUTPUT_SIZE")}: {photo.width} × {photo.height} →{" "}
+            <strong>
+              {output.width} × {output.height}
+            </strong>
+          </p>
+        ) : null}
+        {invalid.length > 0 ? (
+          <p className="problem">
+            {t("FIX_FIRST", { names: invalid.map((param) => param.title).join(", ") })}
+          </p>
+        ) : null}
+        <Button
+          variant="primary"
+          disabled={invalid.length > 0 || actions.create.isPending}
+          onClick={() => actions.create.mutate({ photo_id: photo.id, params: values })}
+        >
+          <Play size={16} /> {t("START")}
+        </Button>
+        {latest ? (
+          <JobStatus
+            job={latest}
+            busy={actions.cancel.isPending || actions.retry.isPending}
+            onCancel={() => actions.cancel.mutate({ id: latest.id })}
+            onRetry={() => actions.retry.mutate({ id: latest.id })}
           />
-          <ParamsPanel
-            schema={schema}
-            values={values}
-            onChange={(next) => onSettings({ ...settings, values: next })}
-          />
-        </div>
-        <div className="panel-run">
-          {output ? (
-            <p className="output-size">
-              {t("OUTPUT_SIZE")}: {photo.width} × {photo.height} →{" "}
-              <strong>
-                {output.width} × {output.height}
-              </strong>
-            </p>
-          ) : null}
-          {invalid.length > 0 ? (
-            <p className="problem">
-              {t("FIX_FIRST", { names: invalid.map((param) => param.title).join(", ") })}
-            </p>
-          ) : null}
-          <Button
-            variant="primary"
-            disabled={invalid.length > 0 || actions.create.isPending}
-            onClick={() => actions.create.mutate({ photo_id: photo.id, params: values })}
-          >
-            <Play size={16} /> {t("START")}
-          </Button>
-          {latest ? (
-            <JobStatus
-              job={latest}
-              busy={actions.cancel.isPending || actions.retry.isPending}
-              onCancel={() => actions.cancel.mutate({ id: latest.id })}
-              onRetry={() => actions.retry.mutate({ id: latest.id })}
-            />
-          ) : null}
-          {latest && download ? (
-            <div className="job-buttons">
-              <Button size="sm" onClick={() => show(latest)}>
-                {t("SHOW")}
-              </Button>
-              <a className="button-link" href={download} download>
-                {t("DOWNLOAD")}
-              </a>
-            </div>
-          ) : null}
-        </div>
-      </aside>
+        ) : null}
+        {latest && download ? (
+          <div className="job-buttons">
+            <Button size="sm" onClick={() => show(latest)}>
+              {t("SHOW")}
+            </Button>
+            <a className="button-link" href={download} download>
+              {t("DOWNLOAD")}
+            </a>
+          </div>
+        ) : null}
+      </SettingsPanel>
       {removing ? (
         <RemovePhotoDialog photo={photo} onClose={() => setRemoving(false)} onRemoved={onClose} />
       ) : null}

@@ -1,5 +1,5 @@
 // Lažni `enlarge`: isti redovi na izlazu, bez obrade. Ponašanje se bira parametrima.
-import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -32,8 +32,11 @@ if (params.crash) {
   console.error("nema memorije");
   process.exit(3);
 }
-if (params.fail) {
-  emit({ type: "error", code: "invalid_params", message: params.fail });
+// `failOnce` je putanja: prva obrada koja je ne zatekne napravi fajl i ne uspe.
+const first = params.failOnce && !existsSync(params.failOnce);
+if (first) writeFileSync(params.failOnce, "");
+if (params.fail || first) {
+  emit({ type: "error", code: "invalid_params", message: params.fail ?? "Prvi put ne uspeva." });
   process.exit(1);
 }
 copyFileSync(input, output);

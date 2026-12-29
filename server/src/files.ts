@@ -1,4 +1,5 @@
 import { createWriteStream, openAsBlob } from "node:fs";
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { FastifyInstance } from "fastify";
 
@@ -18,13 +19,20 @@ export class Files {
     this.app = app;
   }
 
-  async download(owner: FileOwner, fileId: string, path: string, signal: AbortSignal) {
+  async open(owner: FileOwner, fileId: string): Promise<Readable> {
     const response = await this.app.inject({ url: url(owner, fileId), payloadAsStream: true });
+    const stream = response.stream();
     if (response.statusCode !== 200) {
-      response.stream().resume();
+      stream.resume();
       throw new Error(`vola: ${response.statusCode} pri preuzimanju ${fileId}`);
     }
-    await pipeline(response.stream(), createWriteStream(path), { signal });
+    // `inject` ne javlja ruti da je čitalac odustao, pa bi fajl na disku ostao otvoren.
+    stream.once("close", () => response.raw.res.destroy());
+    return stream;
+  }
+
+  async download(owner: FileOwner, fileId: string, path: string, signal: AbortSignal) {
+    await pipeline(await this.open(owner, fileId), createWriteStream(path), { signal });
   }
 
   /** Vraća ID novog fajla. */

@@ -44,6 +44,9 @@ const oneSource = (value: { params?: unknown; preset?: unknown }) =>
   value.params === undefined || value.preset === undefined;
 const ONE_SOURCE = "zadati ili params ili preset, ne oba";
 
+/** Najviše fotografija u jednoj grupi. */
+export const MAX_BATCH = 500;
+
 export const createJob = defineHostAction({
   name: "jobs.create",
   request: z.object({ photo_id: z.string(), ...settings }).refine(oneSource, ONE_SOURCE),
@@ -54,7 +57,7 @@ export const createJob = defineHostAction({
 export const createBatch = defineHostAction({
   name: "jobs.create_batch",
   request: z
-    .object({ photo_ids: z.array(z.string()).min(1).max(500), ...settings })
+    .object({ photo_ids: z.array(z.string()).min(1).max(MAX_BATCH), ...settings })
     .refine(oneSource, ONE_SOURCE)
     .refine(({ photo_ids }) => new Set(photo_ids).size === photo_ids.length, {
       message: "ista fotografija je navedena više puta",
@@ -90,24 +93,84 @@ export const removeJob = defineHostAction({
   response: z.object({}),
 });
 
+/** Vraća u red sve neuspele poslove grupe; otkazani ostaju otkazani. */
+export const retryFailed = defineHostAction({
+  name: "jobs.retry_failed",
+  request: z.object({ batch_id: z.string() }),
+  response: z.object({ retried: z.number().int() }),
+});
+
+const batchState = z.object({
+  batch_id: z.string(),
+  /** Isti za sve poslove grupe. */
+  params: z.record(z.string(), z.unknown()),
+  preset: z.string().nullable(),
+  total: z.number().int(),
+  counts: z.object({
+    queued: z.number().int(),
+    running: z.number().int(),
+    done: z.number().int(),
+    failed: z.number().int(),
+    canceled: z.number().int(),
+  }),
+  /** Prosek po poslovima, 0–100; neuspeli i otkazani se računaju kao završeni. */
+  progress: z.number(),
+  created_at: z.iso.datetime(),
+  started_at: z.iso.datetime().nullable(),
+  /** `null` dok bar jedan posao čeka ili radi. */
+  finished_at: z.iso.datetime().nullable(),
+  /** Koliko dugo je bar jedan posao grupe radio; pauza pre ponavljanja se ne računa. */
+  active_seconds: z.number(),
+});
+export type BatchState = z.infer<typeof batchState>;
+
 /** Zbirno stanje grupe. Pojedinačne poslove daje `list` nad `jobs`, uz filter po `batch_id`. */
 export const batchStatus = defineHostAction({
   name: "jobs.batch",
   request: z.object({ batch_id: z.string() }),
+  /** `concurrency`: koliko obrada servis najviše radi istovremeno. */
+  response: batchState.extend({ concurrency: z.number().int() }),
+});
+
+/** Poslednjih `limit` grupa, najnovija prva; `total` je broj svih. */
+export const listBatches = defineHostAction({
+  name: "jobs.batches",
+  request: z.object({ limit: z.number().int().min(1).max(1000) }),
+  response: z.object({ batches: z.array(batchState), total: z.number().int() }),
+});
+
+/** Gruba procena trajanja grupe, iz poslednjih završenih obrada istim modelom. */
+export const estimateBatch = defineHostAction({
+  name: "jobs.estimate",
+  request: z.object({ photo_ids: z.array(z.string()).min(1).max(MAX_BATCH), model: z.string() }),
   response: z.object({
-    total: z.number().int(),
-    counts: z.object({
-      queued: z.number().int(),
-      running: z.number().int(),
-      done: z.number().int(),
-      failed: z.number().int(),
-      canceled: z.number().int(),
-    }),
-    /** Prosek po poslovima, 0–100; neuspeli i otkazani se računaju kao završeni. */
-    progress: z.number(),
-    created_at: z.iso.datetime(),
-    started_at: z.iso.datetime().nullable(),
-    /** `null` dok bar jedan posao čeka ili radi. */
-    finished_at: z.iso.datetime().nullable(),
+    /** `null` kad tim modelom još ništa nije završeno. Čekanje na `ahead` nije uračunato. */
+    seconds: z.number().nullable(),
+    /** Iz koliko obrada je procena. */
+    based_on: z.number().int(),
+    /** Koliko poslova već čeka ili radi. */
+    ahead: z.number().int(),
+    concurrency: z.number().int(),
+  }),
+});
+
+/** `GET ?batch=<id>` ili `?selection=<oznaka>`: ZIP sa rezultatima, kao tok. */
+export const ARCHIVE_ROUTE = "/enlarge/results.zip";
+export const batchArchiveUrl = (batchId: string) =>
+  `${ARCHIVE_ROUTE}?batch=${encodeURIComponent(batchId)}`;
+
+/**
+ * Priprema ZIP sa poslednjim rezultatom svake navedene fotografije. ID-jeva ume da bude previše
+ * za adresu, pa ih servis kratko pamti, a `url` nosi samo oznaku.
+ */
+export const archivePhotos = defineHostAction({
+  name: "photos.archive",
+  request: z.object({ photo_ids: z.array(z.string()).min(1) }),
+  response: z.object({
+    /** `null` kad nijedna fotografija nema rezultat. */
+    url: z.string().nullable(),
+    files: z.number().int(),
+    /** Fotografije bez rezultata. */
+    missing: z.number().int(),
   }),
 });

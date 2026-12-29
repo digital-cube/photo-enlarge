@@ -18,5 +18,9 @@ search:
   fields: [name]
 default_sort:
   - { field: created_at, dir: desc }
+bulk_actions:
+  - { kind: enlarge, label: Uvećaj izabrane }
+  - { kind: download, label: Preuzmi rezultate }
+  - { kind: remove, label: Obriši, icon: "lucide:trash-2", variant: destructive }
 row_action_defs:
   - { kind: remove, label: Obriši, icon: "lucide:trash-2", variant: destructive }

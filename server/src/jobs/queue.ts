@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join, parse } from "node:path";
+import { join } from "node:path";
 import { UdcError } from "@jsudc/core";
 import type { ChangeFeed } from "@jsudc/server";
 import type { Db } from "@jsudc/server/postgres";
@@ -10,6 +10,7 @@ import type { Activity, ActivityType } from "../activity.ts";
 import { jobs, photos } from "../db/schema.ts";
 import type { Files } from "../files.ts";
 import type { Limits } from "./limits.ts";
+import { resultName } from "./names.ts";
 import { type Command, ProcessorError, type Progress, runProcessor } from "./processor.ts";
 
 type Job = typeof jobs.$inferSelect;
@@ -103,24 +104,14 @@ export class JobQueue {
   }
 
   async retry(id: string): Promise<void> {
-    const [job] = await this.o.db
-      .update(jobs)
-      .set({
-        status: "queued",
-        progress: 0,
-        phase: null,
-        error: null,
-        queued_at: sql`now()`,
-        started_at: null,
-        finished_at: null,
-        ...touch,
-      })
-      .where(and(eq(jobs.id, id), inArray(jobs.status, ["failed", "canceled"])))
-      .returning();
-    if (!job) throw await this.refusal(id, "ponoviti se može samo neuspeo ili otkazan posao");
-    this.notify("update", [job]);
-    await this.record("ENLARGE_QUEUED", job);
-    this.wake();
+    if ((await this.retryWhere(eq(jobs.id, id), ["failed", "canceled"])) === 0) {
+      throw await this.refusal(id, "ponoviti se može samo neuspeo ili otkazan posao");
+    }
+  }
+
+  /** Vraća koliko je neuspelih poslova grupe vraćeno u red. */
+  async retryFailed(batchId: string): Promise<number> {
+    return this.retryWhere(eq(jobs.batch_id, batchId), ["failed"]);
   }
 
   /** Briše posao koji više ne čeka i ne radi, pa njegov rezultat. */
@@ -326,6 +317,27 @@ export class JobQueue {
     return canceled.length;
   }
 
+  private async retryWhere(which: ReturnType<typeof eq>, from: string[]): Promise<number> {
+    const retried = await this.o.db
+      .update(jobs)
+      .set({
+        status: "queued",
+        progress: 0,
+        phase: null,
+        error: null,
+        queued_at: sql`now()`,
+        started_at: null,
+        finished_at: null,
+        ...touch,
+      })
+      .where(and(which, inArray(jobs.status, from)))
+      .returning();
+    this.notify("update", retried);
+    for (const job of retried) await this.record("ENLARGE_QUEUED", job);
+    if (retried.length) this.wake();
+    return retried.length;
+  }
+
   private async refusal(id: string, reason: string): Promise<UdcError> {
     const [job] = await this.o.db.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, id));
     return job
@@ -369,6 +381,3 @@ const seconds = ({ started_at, finished_at }: Job) =>
   started_at && finished_at
     ? Math.round((finished_at.getTime() - started_at.getTime()) / 100) / 10
     : null;
-
-const resultName = (photo: string, { scale, model, format }: Record<string, unknown>) =>
-  `${parse(photo).name}_${scale}x_${model}.${format}`;

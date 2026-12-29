@@ -1,12 +1,22 @@
 import { UdcClient } from "@jsudc/core/client";
-import { createUdcQueryClient, UdcI18nProvider, UdcProvider } from "@jsudc/react";
+import {
+  createRendererRegistry,
+  createUdcQueryClient,
+  UdcI18nProvider,
+  UdcProvider,
+} from "@jsudc/react";
+import { cardsRenderer } from "@jsudc/react/cards";
 import { Toaster, TooltipProvider } from "@jsudc/react/ui";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { Job } from "../src/jobs/jobs.ts";
 import type { Param, Schema } from "../src/params/schema.ts";
+import type { Photo } from "../src/photos/photos.ts";
+import { withSelectAll } from "../src/photos/withSelectAll.tsx";
 import { messages } from "../src/text/index.ts";
+
+const renderers = createRendererRegistry(withSelectAll(cardsRenderer));
 
 /** Komponenta sa svime što ima u aplikaciji, osim servera; `fetch` glumi odgovore. */
 export function renderApp(ui: ReactNode, fetch: typeof globalThis.fetch = offline) {
@@ -16,7 +26,7 @@ export function renderApp(ui: ReactNode, fetch: typeof globalThis.fetch = offlin
     wrapper: ({ children }) => (
       <QueryClientProvider client={queryClient}>
         <UdcI18nProvider locale="sr" messages={messages}>
-          <UdcProvider client={client}>
+          <UdcProvider client={client} renderers={renderers}>
             <TooltipProvider>
               <Toaster>{children}</Toaster>
             </TooltipProvider>
@@ -103,4 +113,14 @@ export const job = (rest: Partial<Job>): Job => ({
   result_height: null,
   result_size_bytes: null,
   ...rest,
+});
+
+export const photo = (id: string, name: string): Photo => ({
+  id,
+  name,
+  file_id: `fajl-${id}`,
+  width: 100,
+  height: 80,
+  format: "png",
+  size_bytes: 1000,
 });

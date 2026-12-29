@@ -90,6 +90,7 @@ test("photos.add odbija nepostojeći fajl i fajl koji nije slika", async () => {
   const text = await upload(Buffer.from("nije slika"), "beleska.txt");
   const refused = await udc(addPhoto.name, { file_id: text });
   assert.equal(refused.payload.code, "validation_error");
+  assert.equal((await fetch(`${origin}${FILES}/${text}`)).status, 404, "odbijen fajl se briše");
 });
 
 test("photos.add odbija format koji procesor ne čita", async () => {

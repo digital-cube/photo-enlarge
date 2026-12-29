@@ -26,7 +26,7 @@ export function useText() {
   return {
     t: (term: Term, vars?: Record<string, string | number>) => t("WEB", term, vars),
     /** Za ključ koji se sastavlja iz podatka (stanje, faza); nepoznat podatak ostaje kakav jeste. */
-    label: (prefix: "STATUS" | "PHASE", value: string) =>
+    label: (prefix: "STATUS" | "PHASE" | "ADD" | "BATCH", value: string) =>
       tMaybe("WEB", `${prefix}_${value}`) ?? value,
     number: (value: number) =>
       new Intl.NumberFormat(intlLocale, { maximumFractionDigits: 3 }).format(value),

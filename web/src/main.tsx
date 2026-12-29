@@ -10,6 +10,7 @@ import { VolaProvider } from "@vol-a/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { withSelectAll } from "./photos/withSelectAll.tsx";
 import { messages } from "./text/index.ts";
 
 const vola = new VolaClient({ baseUrl: "/vola" });
@@ -17,7 +18,10 @@ const udc = new UdcClient({ httpUrl: "" });
 const queryClient = createUdcQueryClient();
 /** Dok je tok promena prekinut, liste se osvežavaju ovako često. */
 const changes = { fallbackPollMs: 3000 };
-const renderers = createRendererRegistry(cardsRenderer, tableRenderer);
+const renderers = createRendererRegistry(
+  withSelectAll(cardsRenderer),
+  withSelectAll(tableRenderer),
+);
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

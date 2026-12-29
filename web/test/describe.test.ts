@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import { jobName } from "../src/jobs/describe.ts";
-import { job, schema } from "./harness.tsx";
+import { settingsName } from "../src/jobs/describe.ts";
+import { schema } from "./harness.tsx";
 
 test("naziv obrade: model, uvećanje i ono što je promenjeno", () => {
-  const name = (params: Record<string, unknown>) => jobName(schema, job({ params }), String);
+  const name = (params: Record<string, unknown>) => settingsName(schema, params, String);
   expect(name({ model: "general", scale: 4, denoise: 0.5, tile: 256 })).toBe("Opšti, brz · 4×");
   expect(name({ model: "general", scale: 2, denoise: 0, tile: 512 })).toBe(
     "Opšti, brz · 2× · Uklanjanje šuma 0 · Veličina pločice 512",

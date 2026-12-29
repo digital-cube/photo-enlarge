@@ -2,28 +2,36 @@ import { randomUUID } from "node:crypto";
 import { UdcError } from "@jsudc/core";
 import type { Dispatcher } from "@jsudc/server";
 import type { Db } from "@jsudc/server/postgres";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   batchStatus,
   cancelBatch,
   cancelJob,
   createBatch,
   createJob,
+  estimateBatch,
+  listBatches,
   removeJob,
   removePhoto,
+  retryFailed,
   retryJob,
 } from "../actions.ts";
-import { jobs, presets } from "../db/schema.ts";
+import { presets } from "../db/schema.ts";
+import { countBatches, estimate, readBatch, readBatches } from "./batches.ts";
 import type { ProcessorSchema } from "./processor.ts";
 import type { JobQueue } from "./queue.ts";
 
 export interface JobActionsDeps {
   db: Db;
   queue: JobQueue;
+  /** Koliko obrada najviše radi istovremeno. */
+  concurrency: number;
   schema: () => Promise<ProcessorSchema>;
 }
 
-export function registerJobActions(dispatcher: Dispatcher, { db, queue, schema }: JobActionsDeps) {
+export function registerJobActions(dispatcher: Dispatcher, deps: JobActionsDeps) {
+  const { db, queue, concurrency, schema } = deps;
+
   /** Svi parametri sa vrednostima, da se na poslu i kasnije vidi čime je rezultat nastao. */
   async function settings(request: { params?: Record<string, unknown>; preset?: string }) {
     const { preset = null } = request;
@@ -75,37 +83,24 @@ export function registerJobActions(dispatcher: Dispatcher, { db, queue, schema }
     return {};
   });
 
-  dispatcher.register(batchStatus, ({ batch_id }) => readBatch(db, batch_id));
-}
+  dispatcher.register(retryFailed, async ({ batch_id }) => {
+    const retried = await queue.retryFailed(batch_id);
+    if (retried === 0) await readBatch(db, batch_id);
+    return { retried };
+  });
 
-async function readBatch(db: Db, batchId: string) {
-  const count = (status: string) =>
-    sql<number>`(count(*) filter (where ${jobs.status} = ${status}))::int`;
-  const [row] = await db
-    .select({
-      total: sql<number>`count(*)::int`,
-      queued: count("queued"),
-      running: count("running"),
-      done: count("done"),
-      failed: count("failed"),
-      canceled: count("canceled"),
-      progress: sql<number>`coalesce(round(avg(
-        case when ${jobs.status} in ('queued', 'running') then ${jobs.progress} else 100 end
-      ), 1), 0)::float8`,
-      created_at: sql<Date>`min(${jobs.created_at})`.mapWith(jobs.created_at),
-      started_at: sql<Date | null>`min(${jobs.started_at})`.mapWith(jobs.started_at),
-      finished_at: sql<Date | null>`max(${jobs.finished_at})`.mapWith(jobs.finished_at),
-    })
-    .from(jobs)
-    .where(eq(jobs.batch_id, batchId));
-  if (!row?.total) throw new UdcError("not_found", `grupa ${batchId} ne postoji`);
-  const { queued, running, done, failed, canceled } = row;
-  return {
-    total: row.total,
-    counts: { queued, running, done, failed, canceled },
-    progress: row.progress,
-    created_at: row.created_at.toISOString(),
-    started_at: row.started_at?.toISOString() ?? null,
-    finished_at: queued + running > 0 ? null : (row.finished_at?.toISOString() ?? null),
-  };
+  dispatcher.register(batchStatus, async ({ batch_id }) => ({
+    ...(await readBatch(db, batch_id)),
+    concurrency,
+  }));
+
+  dispatcher.register(listBatches, async ({ limit }) => {
+    const [batches, total] = await Promise.all([readBatches(db, limit), countBatches(db)]);
+    return { batches, total };
+  });
+
+  dispatcher.register(estimateBatch, async ({ photo_ids, model }) => ({
+    ...(await estimate(db, photo_ids, model, concurrency)),
+    concurrency,
+  }));
 }
