@@ -27,14 +27,18 @@ BEGIN, END = "<!-- bench:početak -->", "<!-- bench:kraj -->"
 
 MODELS = ("general", "x4plus", "swinir")
 LAYOUTS = ((1, 4), (1, 8), (1, 16), (1, 32), (1, 64), (2, 32), (4, 16), (8, 8), (16, 4))
+# Teški modeli sa pločicom 256 traže preko 2 GB po procesu, pa se meri i manja pločica.
+CASES = [(model, layout, 256) for model in MODELS for layout in LAYOUTS]
+CASES += [(model, layout, 128) for model in MODELS[1:] for layout in ((1, 16), *LAYOUTS[6:])]
 # Trajanje jednog merenja; proces uvek završi bar dve pločice.
 SECONDS = {"general": 8, "x4plus": 12, "swinir": 12}
 # Memorija procesa (GB) i koliko mora ostati slobodno drugima na mašini.
-MEMORY_GB = {"general": 0.5, "x4plus": 2.2, "swinir": 2.2}
+MEMORY_GB = {("general", 256): 0.5, ("x4plus", 256): 2.2, ("swinir", 256): 2.2}
+MEMORY_GB |= {("x4plus", 128): 0.8, ("swinir", 128): 0.8}
 RESERVE_GB = 5
 
 
-def worker(model: str, threads: int, seconds: float) -> None:
+def worker(model: str, threads: int, tile: int, seconds: float) -> None:
     os.environ["OPENBLAS_NUM_THREADS"] = os.environ["VIPS_CONCURRENCY"] = str(threads)
     import tempfile
 
@@ -57,7 +61,7 @@ def worker(model: str, threads: int, seconds: float) -> None:
         if len(stamps) > 2 and stamps[-1] - stamps[0] > seconds:
             raise Done
 
-    params = validate({"model": model})
+    params = validate({"model": model, "tile": tile})
     network, _ = engine.load_network(engine.MODELS[model], params["denoise"], threads, "cpu")
     with tempfile.TemporaryDirectory() as folder:
         source = open_source(SAMPLES[0], Path(folder), params["tile"])
@@ -80,13 +84,14 @@ def available_gb() -> float:
     raise SystemExit("Merenje radi samo na Linux-u.")
 
 
-def measure_layout(model: str, processes: int, threads: int) -> dict:
-    need = processes * MEMORY_GB[model]
+def measure_layout(model: str, processes: int, threads: int, tile: int) -> dict:
+    need = processes * MEMORY_GB[model, tile]
     free = available_gb()
     if need + RESERVE_GB > free:
         return {"skipped": f"traži {need:.0f} GB, slobodno {free:.0f} GB"}
     load = os.getloadavg()[0]
-    command = [sys.executable, __file__, "--worker", model, str(threads), str(SECONDS[model])]
+    command = [sys.executable, __file__, "--worker", model]
+    command += [str(threads), str(tile), str(SECONDS[model])]
     running = [
         subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         for _ in range(processes)
@@ -145,42 +150,43 @@ def machine() -> str:
 
     return (
         f"{date.today():%d.%m.%Y}, {model}, {os.cpu_count()} vCPU, bez GPU-a, "
-        f"ONNX Runtime {onnxruntime.__version__}. Pločica 256, preklop 32, uvećanje 4×."
+        f"ONNX Runtime {onnxruntime.__version__}. Preklop 32, uvećanje 4×."
     )
 
 
 def tables(state: dict) -> str:
-    # Broj pločica za prvu fotografiju pretvara brzinu u sekunde po fotografiji.
     from PIL import Image
 
     from enlarge.tiles import plan
 
     with Image.open(SAMPLES[0]) as image:
         width, height = image.size
-    tiles = len(plan(width, width, 256, 32)) * len(plan(height, height, 256, 32))
+    tiles = {
+        tile: len(plan(width, width, tile, 32)) * len(plan(height, height, tile, 32))
+        for tile in {case[2] for case in CASES}
+    }
     lines = [
         machine(),
         "",
-        f"### Procesi × niti (fotografija {width}×{height}, {tiles} pločica)",
+        f"### Procesi × niti (fotografija {width}×{height})",
         "",
-        "| Model | Procesi × niti | Pločica/s ukupno | Fotografija na sat | "
+        "| Model | Pločica | Procesi × niti | Fotografija na sat | "
         "Jedna fotografija (s) | Memorija po procesu (MB) | Opterećenje pre merenja |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+        "| --- | ---: | --- | ---: | ---: | ---: | ---: |",
     ]
-    for model in MODELS:
-        for processes, threads in LAYOUTS:
-            row = state["layouts"].get(f"{model}|{processes}x{threads}")
-            if row is None:
-                continue
-            name = f"| {model} | {processes} × {threads} |"
-            if "skipped" in row:
-                lines.append(f"{name} preskočeno: {row['skipped']} | | | | |")
-                continue
-            each = tiles * processes / row["rate"]
-            lines.append(
-                f"{name} {row['rate']:.2f} | {3600 * row['rate'] / tiles:.0f} | {each:.0f} | "
-                f"{row['memory'] / 2**20:.0f} | {row['load']:.0f} |"
-            )
+    for model, (processes, threads), tile in CASES:
+        row = state["layouts"].get(f"{model}|{processes}x{threads}|{tile}")
+        if row is None:
+            continue
+        name = f"| {model} | {tile} | {processes} × {threads} |"
+        if "skipped" in row:
+            lines.append(f"{name} preskočeno: {row['skipped']} | | | |")
+            continue
+        rate = row["rate"] / tiles[tile]
+        lines.append(
+            f"{name} {3600 * rate:.0f} | {processes / rate:.0f} | "
+            f"{row['memory'] / 2**20:.0f} | {row['load']:.0f} |"
+        )
     lines += [
         "",
         "### Cele fotografije, od čitanja do upisa PNG-a (16 niti)",
@@ -206,10 +212,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fresh", action="store_true", help="zaboravi ranija merenja")
     parser.add_argument("--outputs", type=Path, default=ROOT / "var" / "bench")
-    parser.add_argument("--worker", nargs=3, help=argparse.SUPPRESS)
+    parser.add_argument("--worker", nargs=4, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.worker:
-        worker(args.worker[0], int(args.worker[1]), float(args.worker[2]))
+        model, threads, tile, seconds = args.worker
+        worker(model, int(threads), int(tile), float(seconds))
         return
 
     state: dict = {"layouts": {}, "full": {}}
@@ -220,12 +227,12 @@ def main() -> None:
     def remember() -> None:
         STATE.write_text(json.dumps(state, indent=1))
 
-    for index, (model, layout) in enumerate((m, x) for m in MODELS for x in LAYOUTS):
-        key = f"{model}|{layout[0]}x{layout[1]}"
+    for index, (model, layout, tile) in enumerate(CASES):
+        key = f"{model}|{layout[0]}x{layout[1]}|{tile}"
         if key not in state["layouts"]:
-            row = state["layouts"][key] = measure_layout(model, *layout)
+            row = state["layouts"][key] = measure_layout(model, *layout, tile)
             remember()
-            print(f"[{index + 1}/{len(MODELS) * len(LAYOUTS)}] {key} {row}", flush=True)
+            print(f"[{index + 1}/{len(CASES)}] {key} {row}", flush=True)
     if not state["full"]:
         state["full"] = measure_full(args.outputs)
         remember()

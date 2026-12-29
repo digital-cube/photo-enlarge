@@ -14,6 +14,8 @@ from .models import MODELS
 from .params import PARAMS, validate
 
 SCHEMA_VERSION = 1
+# Preko 16 niti jedna slika se obrađuje sporije (docs/benchmarks.md).
+AUTO_THREADS = 16
 DEVICES = ("auto", "cpu", "coreml")
 FORMATS = {".png": "png", ".webp": "webp", ".jpg": "jpeg", ".jpeg": "jpeg"}
 
@@ -101,7 +103,7 @@ def report_text(phase: str, done: int, total: int, percent: float) -> None:
 
 def run(args: argparse.Namespace) -> dict:
     params = read_params(args)
-    threads = params["threads"] or available_cores()
+    threads = params["threads"] or min(AUTO_THREADS, available_cores())
     # Mora pre prvog uvoza numpy-ja i libvips-a: tada se prave njihove niti.
     for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "VIPS_CONCURRENCY"):
         os.environ[name] = str(threads)

@@ -58,5 +58,6 @@ models: ## Preuzmi modele i pretvori ih u ONNX (samo ono što nedostaje)
 	@cd processor && if [ "$$(ls $${ENLARGE_MODELS_DIR:-models}/*.onnx 2>/dev/null | wc -l)" -lt 4 ]; then \
 	  uv run --frozen --isolated --group convert python tools/convert_models.py; fi
 
-bench: models ## Izmeri brzinu i memoriju, upiši docs/benchmarks.md
+bench: install models ## Izmeri brzinu i memoriju, upiši docs/benchmarks.md
 	@$(PY) python tools/bench.py
+	@$(NODE) npx biome format --write docs/benchmarks.md

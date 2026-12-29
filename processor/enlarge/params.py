@@ -168,7 +168,7 @@ PARAMS: tuple[Param, ...] = (
         "integer",
         0,
         "Broj niti",
-        "Broj niti procesora; 0 znači sva dostupna jezgra.",
+        "Broj niti procesora; 0 bira sam, najviše 16, jer više od toga usporava.",
         minimum=0,
         maximum=256,
         step=1,

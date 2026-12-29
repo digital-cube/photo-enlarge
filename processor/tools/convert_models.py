@@ -108,6 +108,12 @@ def convert(source: Path, target: Path) -> None:
     import torch
     from spandrel import ModelLoader
 
+    # Sa svim jezgrima je na velikoj mašini višestruko sporije.
+    threads = min(8, os.cpu_count() or 1)
+    torch.set_num_threads(threads)
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = threads
+
     descriptor = ModelLoader(device="cpu").load_from_file(source)
     net = descriptor.model.eval()
     # Referenca se računa PRE izmena, da poređenje proveri i njih.
@@ -131,7 +137,7 @@ def convert(source: Path, target: Path) -> None:
             opset_version=17,
             dynamo=False,
         )
-    session = ort.InferenceSession(str(partial), providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(str(partial), options, providers=["CPUExecutionProvider"])
     error = 0.0
     for sample, reference in zip(samples, expected, strict=True):
         output = session.run(None, {"input": sample.numpy()})[0]
