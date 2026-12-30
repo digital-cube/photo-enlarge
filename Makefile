@@ -1,5 +1,6 @@
 .DEFAULT_GOAL := help
-.PHONY: help env install db-up db-down run test lint check format mac-check mac-sync mac-setup mac-bench mac-fetch models bench
+.PHONY: help env install db-up db-down run test lint check format mac-check mac-sync mac-setup mac-bench mac-fetch models bench \
+  build deploy service-install service-restart service-status service-logs nginx-install site-off site-password
 
 NODE := scripts/with-node.sh
 PY := cd processor && uv run --frozen
@@ -8,7 +9,7 @@ PROJECT := photo-enlarge-$(shell basename "$(CURDIR)" | tr 'A-Z_' 'a-z-' | tr -c
 COMPOSE ?= $(shell command -v podman-compose >/dev/null 2>&1 && echo podman-compose || echo docker compose) -p $(PROJECT)
 
 help: ## Spisak komandi
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-15s %s\n", $$1, $$2}'
 
 env: ## Napravi .env ako ga nema
 	@scripts/init-env.sh
@@ -37,6 +38,9 @@ processor/.venv/bin/enlarge: processor/pyproject.toml processor/uv.lock
 
 run: install db-up models processor/.venv/bin/enlarge ## Servis + web
 	@$(NODE) scripts/dev.sh
+
+build: install models processor/.venv/bin/enlarge ## Izgradi web i pripremi sve što servisu treba
+	@$(NODE) npm run build -w web
 
 test: install db-up models processor/.venv/bin/enlarge ## Testovi
 	@$(NODE) npm test -w server
@@ -80,3 +84,27 @@ models: ## Preuzmi modele i pretvori ih u ONNX (samo ono što nedostaje)
 bench: install models ## Izmeri brzinu i memoriju, upiši docs/benchmarks.md
 	@$(PY) python tools/bench.py
 	@$(NODE) npx biome format --write docs/benchmarks.md
+
+deploy: models ## Izgradi poslednji commit i pusti ga kao javni servis (docs/deploy.md)
+	@scripts/deploy.sh release
+
+service-install: ## Instaliraj i pokreni systemd jedinice (radi i u sklopu deploy)
+	@scripts/deploy.sh install
+
+service-restart: ## Ponovo pokreni javni servis
+	@systemctl --user restart photo-enlarge.service
+
+service-status: ## Stanje javnog servisa i njegove baze
+	@systemctl --user status --no-pager --lines=5 photo-enlarge.service photo-enlarge-db.service
+
+service-logs: ## Prati log javnog servisa
+	@journalctl --user -u photo-enlarge.service -n 100 -f
+
+nginx-install: ## Pusti aplikaciju na javnu adresu, uz lozinku
+	@scripts/site.sh on
+
+site-off: ## HITNO: javna adresa odmah pokazuje „coming soon"
+	@scripts/site.sh off
+
+site-password: ## Napravi novu lozinku za javnu adresu
+	@scripts/site.sh password

@@ -1,0 +1,23 @@
+# Javni servis: izgrađeni web i API na jednom portu, samo na 127.0.0.1 (docs/deploy.md).
+# Instalira ga `make service-install`; kopiju u ~/.config/systemd/user ne menjati ručno.
+[Unit]
+Description=photo-enlarge: servis i web
+Wants=photo-enlarge-db.service
+After=photo-enlarge-db.service
+# Bez odustajanja posle više padova zaredom.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/.local/share/photo-enlarge/current
+EnvironmentFile=%h/.config/photo-enlarge/env
+Environment=NODE_ENV=production
+ExecStart=%h/.local/share/photo-enlarge/current/scripts/with-node.sh node server/src/main.ts
+# SIGTERM ide samo servisu: on sam prekida obrade i ostavlja ih u redu za sledeći start.
+KillMode=mixed
+TimeoutStopSec=30
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

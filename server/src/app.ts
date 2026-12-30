@@ -20,6 +20,7 @@ import type { Limits } from "./jobs/limits.ts";
 import { type Command, describeProcessor, type ProcessorSchema } from "./jobs/processor.ts";
 import { JobQueue } from "./jobs/queue.ts";
 import { issueServerKey } from "./vola-key.ts";
+import { serveWeb } from "./web.ts";
 
 /** Rezultat 8× ume da pređe podrazumevanih 512 MB iz vola. */
 const MAX_FILE_BYTES = 4 * 1024 ** 3;
@@ -32,6 +33,8 @@ export interface AppOptions {
   /** Kako se pokreće program `enlarge`. */
   processor: Command;
   limits: Limits;
+  /** Folder izgrađenog weba; kad nije zadat, servis služi samo API. */
+  webRoot?: string;
   logger?: FastifyServerOptions["logger"];
 }
 
@@ -192,6 +195,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   await app.register(udcPlugin, { dispatcher, registry, swagger: false });
+  if (options.webRoot) await serveWeb(app, options.webRoot);
 
   await queue.recover();
   // Prvi poslovi zovu vola rute, koje rade tek kad je servis spreman.

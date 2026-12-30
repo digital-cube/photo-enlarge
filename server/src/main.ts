@@ -7,6 +7,7 @@ import { readLimits } from "./jobs/limits.ts";
 const {
   DATABASE_URL,
   HOST = "127.0.0.1",
+  NODE_ENV,
   PORT = "4310",
   STORAGE_PATH = "var/storage",
 } = process.env;
@@ -19,6 +20,7 @@ const app = await buildApp({
   storagePath: resolve(root, STORAGE_PATH),
   processor: [resolve(root, "processor/.venv/bin/enlarge")],
   limits,
+  webRoot: NODE_ENV === "production" ? resolve(root, "web/dist") : undefined,
   logger: { level: process.env.LOG_LEVEL ?? "info" },
 });
 app.log.info(limits, "obrada fotografija");

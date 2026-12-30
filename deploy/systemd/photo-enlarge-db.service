@@ -1,0 +1,28 @@
+# Baza javnog servisa: zaseban kontejner i volume, nezavisno od baza u checkout-ima (compose.yaml).
+# Instalira ga `make service-install`; kopiju u ~/.config/systemd/user ne menjati ručno.
+[Unit]
+Description=photo-enlarge: PostgreSQL
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=all
+Delegate=yes
+EnvironmentFile=%h/.config/photo-enlarge/env
+ExecStart=/usr/bin/podman run --rm --replace --detach --name photo-enlarge-live-db \
+  --cgroups=split --sdnotify=conmon --log-driver=journald \
+  --env POSTGRES_USER=photo_enlarge --env POSTGRES_DB=photo_enlarge --env POSTGRES_PASSWORD \
+  --publish 127.0.0.1:${DB_PORT}:5432 \
+  --volume photo-enlarge-live-pgdata:/var/lib/postgresql \
+  docker.io/library/postgres:18
+# Jedinica je „pokrenuta" tek kad baza prima veze, pa servis posle nje ne zatiče praznu adresu.
+ExecStartPost=/bin/sh -c 'for i in $$(seq 120); do /usr/bin/podman exec photo-enlarge-live-db pg_isready -q -h 127.0.0.1 -U photo_enlarge && exit 0; sleep 0.5; done; exit 1'
+ExecStop=/usr/bin/podman stop --ignore --time 30 photo-enlarge-live-db
+KillMode=mixed
+TimeoutStartSec=300
+TimeoutStopSec=60
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

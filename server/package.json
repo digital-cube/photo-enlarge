@@ -14,6 +14,7 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@fastify/static": "^10.1.12",
     "@fastify/websocket": "^11.3.8",
     "@jsmemento/server": "^1.5.0",
     "@jsudc/core": "^0.25.0",
